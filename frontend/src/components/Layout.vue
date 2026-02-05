@@ -1,63 +1,89 @@
 <template>
-  <el-container class="layout-container">
-    <el-aside width="200px" class="layout-aside">
-      <div class="logo">
-        <el-icon :size="32" color="#409EFF">
-          <Connection />
-        </el-icon>
-        <span>FRP GUI</span>
+  <div class="layout-wrapper">
+    <!-- 左侧菜单栏 -->
+    <aside class="left-sidebar">
+      <!-- Logo 区域 -->
+      <div class="logo-container">
+        <img src="/logo.svg" alt="Logo" class="logo-icon" />
       </div>
-      <el-menu
-        :default-active="activeMenu"
-        class="layout-menu"
-        router
-      >
-        <el-menu-item index="/dashboard">
-          <el-icon><Odometer /></el-icon>
-          <span>仪表盘</span>
-        </el-menu-item>
-        <el-menu-item index="/config">
-          <el-icon><Setting /></el-icon>
-          <span>配置管理</span>
-        </el-menu-item>
-        <el-menu-item index="/service">
-          <el-icon><Service /></el-icon>
-          <span>服务管理</span>
-        </el-menu-item>
-        <el-menu-item index="/settings">
-          <el-icon><Tools /></el-icon>
-          <span>设置</span>
-        </el-menu-item>
-      </el-menu>
-    </el-aside>
 
-    <el-container>
-      <el-header class="layout-header">
-        <div class="header-content">
-          <h2>{{ currentTitle }}</h2>
-          <div class="header-actions">
-            <el-tag :type="frpStore.isServiceRunning ? 'success' : 'danger'">
-              {{ frpStore.isServiceRunning ? '服务运行中' : '服务已停止' }}
-            </el-tag>
-          </div>
+      <!-- 菜单项 -->
+      <nav class="menu-nav">
+        <router-link
+          v-for="item in menuItems"
+          :key="item.path"
+          :to="item.path"
+          class="menu-item"
+          :class="{ 'menu-active': activeMenu === item.path }"
+        >
+          <el-icon :size="24">
+            <component :is="item.icon" />
+          </el-icon>
+        </router-link>
+      </nav>
+
+      <!-- 底部版本号 -->
+      <div class="version-footer">
+        v{{ version }}
+      </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+      <!-- 面包屑 + 状态栏 -->
+      <header class="content-header">
+        <div class="breadcrumb-section">
+          <el-breadcrumb separator="/">
+            <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+            <el-breadcrumb-item>{{ currentTitle }}</el-breadcrumb-item>
+          </el-breadcrumb>
         </div>
-      </el-header>
+        <div class="status-section">
+          <el-tag
+            :type="frpStore.isServiceRunning ? 'success' : 'danger'"
+            size="small"
+            effect="plain"
+          >
+            <el-icon class="status-icon" :size="14">
+              <component :is="frpStore.isServiceRunning ? 'CircleCheck' : 'CircleClose'" />
+            </el-icon>
+            {{ frpStore.isServiceRunning ? '运行中' : '已停止' }}
+          </el-tag>
+        </div>
+      </header>
 
-      <el-main class="layout-main">
+      <!-- 页面内容 -->
+      <div class="content-body">
         <slot />
-      </el-main>
-    </el-container>
-  </el-container>
+      </div>
+    </main>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { Connection, Odometer, Setting, Service, Tools } from '@element-plus/icons-vue'
+import {
+  Odometer,
+  Setting,
+  Service,
+  Tools,
+  CircleCheck,
+  CircleClose
+} from '@element-plus/icons-vue'
 import { useFrpStore } from '@/stores/frp'
 
 const route = useRoute()
 const frpStore = useFrpStore()
+
+const version = '1.0.0'
+
+const menuItems = [
+  { path: '/dashboard', icon: Odometer, title: '仪表盘' },
+  { path: '/config', icon: Setting, title: '配置管理' },
+  { path: '/service', icon: Service, title: '服务管理' },
+  { path: '/settings', icon: Tools, title: '设置' }
+]
 
 const activeMenu = computed(() => route.path)
 const currentTitle = computed(() => route.meta.title as string || 'FRP GUI')
@@ -68,68 +94,169 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.layout-container {
-  height: 100%;
+.layout-wrapper {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  background-color: #f5f7fa;
 }
 
-.layout-aside {
-  background-color: #304156;
+/* 左侧菜单栏 */
+.left-sidebar {
+  width: 80px;
+  background: linear-gradient(180deg, #5A3DAA 0%, #4a32a0 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 0;
+  box-shadow: 2px 0 8px rgba(90, 61, 170, 0.1);
+  z-index: 100;
+}
+
+.logo-container {
+  margin-bottom: 30px;
+}
+
+.logo-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.2);
+  padding: 8px;
+}
+
+/* 菜单导航 */
+.menu-nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto;
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.6);
+  transition: all 0.3s ease;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.menu-item:hover {
+  background-color: rgba(255, 255, 255, 0.1);
   color: #fff;
+  transform: scale(1.05);
+}
+
+.menu-active {
+  background-color: #fff !important;
+  color: #5A3DAA !important;
+  box-shadow: 0 4px 12px rgba(90, 61, 170, 0.3);
+}
+
+/* 底部版本号 */
+.version-footer {
+  margin-top: auto;
+  padding: 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+  font-weight: 600;
+}
+
+/* 主内容区 */
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
 
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 20px;
-  font-size: 20px;
-  font-weight: bold;
-  color: #fff;
-  border-bottom: 1px solid #434a50;
-}
-
-.layout-menu {
-  border: none;
-  background-color: transparent;
-}
-
-.layout-menu :deep(.el-menu-item) {
-  color: #bfcbd9;
-}
-
-.layout-menu :deep(.el-menu-item:hover) {
-  background-color: #263445;
-}
-
-.layout-menu :deep(.el-menu-item.is-active) {
-  background-color: #409EFF !important;
-  color: #fff;
-}
-
-.layout-header {
-  background-color: #fff;
-  border-bottom: 1px solid #e6e6e6;
-  display: flex;
-  align-items: center;
-  padding: 0 20px;
-}
-
-.header-content {
-  width: 100%;
+/* 内容头部 */
+.content-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 16px 24px;
+  background-color: #fff;
+  border-bottom: 1px solid #e8ecf1;
 }
 
-.header-content h2 {
-  margin: 0;
-  font-size: 18px;
-  color: #303133;
+.breadcrumb-section {
+  flex: 1;
 }
 
-.layout-main {
-  background-color: #f0f2f5;
+.breadcrumb-section :deep(.el-breadcrumb__item) {
+  font-size: 14px;
+}
+
+.breadcrumb-section :deep(.el-breadcrumb__inner) {
+  color: #606266;
+  font-weight: 500;
+}
+
+.breadcrumb-section :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
+  color: #5A3DAA;
+}
+
+.status-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status-icon {
+  margin-right: 4px;
+}
+
+/* 内容主体 */
+.content-body {
+  flex: 1;
   overflow-y: auto;
+  padding: 24px;
+}
+
+/* 滚动条美化 */
+.content-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.content-body::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+.content-body::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+}
+
+.content-body::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .left-sidebar {
+    width: 64px;
+  }
+
+  .menu-item {
+    width: 40px;
+    height: 40px;
+  }
+
+  .content-header {
+    padding: 12px 16px;
+  }
+
+  .content-body {
+    padding: 16px;
+  }
 }
 </style>
