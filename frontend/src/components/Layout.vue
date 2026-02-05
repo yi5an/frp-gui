@@ -68,6 +68,8 @@ import {
   Setting,
   Service,
   Tools,
+  Download,
+  FolderOpened,
   CircleCheck,
   CircleClose
 } from '@element-plus/icons-vue'
@@ -82,6 +84,8 @@ const menuItems = [
   { path: '/dashboard', icon: Odometer, title: '仪表盘' },
   { path: '/config', icon: Setting, title: '配置管理' },
   { path: '/service', icon: Service, title: '服务管理' },
+  { path: '/download', icon: Download, title: '安装管理' },
+  { path: '/frps-config', icon: FolderOpened, title: 'FRPS 配置' },
   { path: '/settings', icon: Tools, title: '设置' }
 ]
 

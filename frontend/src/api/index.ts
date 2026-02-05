@@ -120,11 +120,41 @@ export const api = {
 
   // FRP 管理
   frp: {
-    getVersions: () => request.get<string[]>('/frp/versions'),
-    install: (version: string) =>
-      request.post('/frp/install', { version }),
+    getVersions: () => request.get<{ versions: string[] }>('/frp/versions'),
+    install: (data: { version: string; frp_type?: string }) =>
+      request.post('/frp/install', data),
     getStatus: () => request.get('/frp/status')
+  },
+
+  // FRPS 配置管理
+  frps: {
+    getConfig: () => request.get<any>('/frps/config'),
+    updateConfig: (config: any) =>
+      request.put('/frps/config', config),
+    getProxies: () =>
+      request.get<{ proxies: any[]; count: number }>('/frps/proxies'),
+    addProxy: (proxy: any) =>
+      request.post('/frps/proxies', proxy),
+    updateProxy: (id: string, proxy: any) =>
+      request.put(`/frps/proxies/${id}`, proxy),
+    deleteProxy: (id: string) =>
+      request.delete(`/frps/proxies/${id}`),
+    reload: () =>
+      request.post('/frps/reload')
   }
 }
+
+// 导出便捷方法
+export const getAvailableVersions = () => request.get<{ versions: string[] }>('/frp/versions')
+export const installFRP = (data: { version: string; frp_type?: string }) => request.post('/frp/install', data)
+export const getFRPStatus = () => request.get('/frp/status')
+export const getFrpsConfig = () => request.get<any>('/frps/config')
+export const updateFrpsConfig = (config: any) => request.put('/frps/config', config)
+export const getFrpsProxies = () => request.get<{ proxies: any[]; count: number }>('/frps/proxies')
+export const addFrpsProxy = (proxy: any) => request.post('/frps/proxies', proxy)
+export const updateFrpsProxy = (id: string, proxy: any) => request.put(`/frps/proxies/${id}`, proxy)
+export const deleteFrpsProxy = (id: string) => request.delete(`/frps/proxies/${id}`)
+export const reloadFrps = () => request.post('/frps/reload')
+
 
 export default request

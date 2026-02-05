@@ -52,6 +52,18 @@ func SetupRoutes(r *gin.Engine) {
 			frp.POST("/install", handleInstallFRP)
 			frp.GET("/status", handleGetFRPStatus)
 		}
+
+		// FRPS 配置管理
+		frps := api.Group("/frps")
+		{
+			frps.GET("/config", handleGetFrpsConfig)
+			frps.PUT("/config", handleUpdateFrpsConfig)
+			frps.GET("/proxies", handleGetFrpsProxies)
+			frps.POST("/proxies", handleAddFrpsProxy)
+			frps.PUT("/proxies/:id", handleUpdateFrpsProxy)
+			frps.DELETE("/proxies/:id", handleDeleteFrpsProxy)
+			frps.POST("/reload", handleReloadFrps)
+		}
 	}
 }
 
@@ -486,21 +498,247 @@ func handleApplyConfig(c *gin.Context) {
 	})
 }
 
-// FRP 管理处理器 (占位符,后续实现)
+// FRP 管理处理器
+
+// handleGetVersions 获取可用的 FRP 版本
 func handleGetVersions(c *gin.Context) {
-	c.JSON(200, gin.H{
-		"versions": []string{},
+	installService := services.NewInstallService()
+	versions, err := installService.GetAvailableVersions()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"versions": versions,
 	})
 }
 
+// handleInstallFRP 安装指定版本的 FRP
 func handleInstallFRP(c *gin.Context) {
-	c.JSON(200, gin.H{
-		"status": "not implemented",
+	var req struct {
+		Version string `json:"version" binding:"required"`
+		FrpType  string `json:"frp_type"` // frpc 或 frps
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "version is required",
+		})
+		return
+	}
+
+	// 默认安装 frpc
+	if req.FrpType == "" {
+		req.FrpType = "frpc"
+	}
+
+	installService := services.NewInstallService()
+
+	// 下载
+	archivePath, err := installService.DownloadVersion(req.Version, req.FrpType)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	// 解压
+	extractDir, err := installService.ExtractArchive(archivePath)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	// 安装
+	if err := installService.InstallBinary(extractDir, req.FrpType); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	// 创建 systemd 服务
+	if err := installService.CreateSystemdService(req.FrpType); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status":  "installed",
+		"version": req.Version,
+		"frp_type": req.FrpType,
 	})
 }
 
+// handleGetFRPStatus 获取 FRP 安装状态
 func handleGetFRPStatus(c *gin.Context) {
-	c.JSON(200, gin.H{
-		"status": "not implemented",
+	installService := services.NewInstallService()
+
+	frpcInfo, err := installService.GetInstalledVersion("frpc")
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	frpsInfo, err := installService.GetInstalledVersion("frps")
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"frpc": frpcInfo,
+		"frps": frpsInfo,
+	})
+}
+
+// FRPS 配置管理处理器
+
+// handleGetFrpsConfig 获取 FRPS 配置
+func handleGetFrpsConfig(c *gin.Context) {
+	frpsService := services.NewFrpsConfigService()
+	config, err := frpsService.LoadConfig()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, config)
+}
+
+// handleUpdateFrpsConfig 更新 FRPS 配置
+func handleUpdateFrpsConfig(c *gin.Context) {
+	var config services.FrpsConfig
+	if err := c.ShouldBindJSON(&config); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid config data",
+		})
+		return
+	}
+
+	frpsService := services.NewFrpsConfigService()
+	if err := frpsService.SaveConfig(&config); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status": "updated",
+	})
+}
+
+// handleGetFrpsProxies 获取 FRPS 代理列表
+func handleGetFrpsProxies(c *gin.Context) {
+	frpsService := services.NewFrpsConfigService()
+	proxies, err := frpsService.GetProxies()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"proxies": proxies,
+		"count":   len(proxies),
+	})
+}
+
+// handleAddFrpsProxy 添加 FRPS 代理
+func handleAddFrpsProxy(c *gin.Context) {
+	var proxy services.FrpsProxy
+	if err := c.ShouldBindJSON(&proxy); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid proxy data",
+		})
+		return
+	}
+
+	frpsService := services.NewFrpsConfigService()
+	if err := frpsService.AddProxy(proxy); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status": "added",
+		"proxy":  proxy.Name,
+	})
+}
+
+// handleUpdateFrpsProxy 更新 FRPS 代理
+func handleUpdateFrpsProxy(c *gin.Context) {
+	name := c.Param("id")
+
+	var proxy services.FrpsProxy
+	if err := c.ShouldBindJSON(&proxy); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid proxy data",
+		})
+		return
+	}
+
+	frpsService := services.NewFrpsConfigService()
+	if err := frpsService.UpdateProxy(name, proxy); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status": "updated",
+		"proxy":  name,
+	})
+}
+
+// handleDeleteFrpsProxy 删除 FRPS 代理
+func handleDeleteFrpsProxy(c *gin.Context) {
+	name := c.Param("id")
+
+	frpsService := services.NewFrpsConfigService()
+	if err := frpsService.DeleteProxy(name); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status": "deleted",
+		"proxy":  name,
+	})
+}
+
+// handleReloadFrps 重新加载 FRPS 服务
+func handleReloadFrps(c *gin.Context) {
+	frpsService := services.NewFrpsConfigService()
+	if err := frpsService.ReloadService(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status": "reloaded",
 	})
 }

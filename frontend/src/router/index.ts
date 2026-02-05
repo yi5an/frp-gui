@@ -25,6 +25,18 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '服务管理' }
   },
   {
+    path: '/download',
+    name: 'Download',
+    component: () => import('@/views/Download.vue'),
+    meta: { title: '安装管理' }
+  },
+  {
+    path: '/frps-config',
+    name: 'FrpsConfig',
+    component: () => import('@/views/FrpsConfig.vue'),
+    meta: { title: 'FRPS 配置' }
+  },
+  {
     path: '/settings',
     name: 'Settings',
     component: () => import('@/views/Settings.vue'),
