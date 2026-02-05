@@ -1,0 +1,40 @@
+# Build artifacts
+frp-gui
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Go build cache
+*.test
+*.out
+go.work
+
+# Dependency directories
+vendor/
+node_modules/
+
+# Frontend build
+frontend/dist/
+backend/embed/dist/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Worktrees
+.worktrees/
+worktrees/
+
+# Temporary files
+*.tmp
+*.log
+.DS_Store
+
+# Environment files
+.env
+.env.local
