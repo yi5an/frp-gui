@@ -1,0 +1,39 @@
+# FRP 客户端配置文件示例
+# 文件位置: /etc/frp/frpc.toml
+# 文档: https://gofrp.org/zh-cn/docs/reference/client/
+
+[common]
+# 服务器地址
+serverAddr = "127.0.0.1"
+# 服务器端口
+serverPort = 7000
+
+# 认证令牌 (如果服务器启用了认证)
+# auth.token = "your_token_here"
+
+# 传输协议 (可选: tcp, kcp, quic)
+# transport.protocol = "tcp"
+
+# 示例 1: SSH 端口映射
+[[proxies]]
+name = "ssh"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 22
+remotePort = 6000
+
+# 示例 2: HTTP 网站
+# [[proxies]]
+# name = "web"
+# type = "http"
+# localIP = "127.0.0.1"
+# localPort = 80
+# customDomains = ["www.yourdomain.com"]
+
+# 示例 3: HTTPS 网站
+# [[proxies]]
+# name = "web-secure"
+# type = "https"
+# localIP = "127.0.0.1"
+# localPort = 443
+# customDomains = ["secure.yourdomain.com"]

@@ -1,0 +1,36 @@
+[Unit]
+Description=FRP Web Management Tool
+Documentation=https://github.com/yi5an/frp-gui
+After=network.target network-online.target
+Wants=network-online.target
+ConditionPathExists=/usr/local/bin/frp-gui
+
+[Service]
+Type=simple
+User=root
+Group=root
+
+# 工作目录
+WorkingDirectory=/var/lib/frp-gui
+
+# 启动命令
+ExecStart=/usr/local/bin/frp-gui
+
+# 自动重启配置
+Restart=on-failure
+RestartSec=5s
+
+# 限制资源使用
+LimitNOFILE=65536
+
+# 日志输出
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=frp-gui
+
+# 安全配置
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

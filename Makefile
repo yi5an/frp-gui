@@ -80,7 +80,55 @@ deps: ## 安装依赖
 	@cd $(FRONTEND_DIR) && npm install
 
 docker-build: ## 构建 Docker 镜像
-	@docker build -t $(BINARY_NAME):$(VERSION) .
+	@echo "构建 Docker 镜像: $(BINARY_NAME):$(VERSION)..."
+	@docker build \
+		-t $(BINARY_NAME):$(VERSION) \
+		-t $(BINARY_NAME):latest \
+		-f docker/Dockerfile .
+	@echo "构建完成"
 
 docker-run: ## 运行 Docker 容器
-	@docker run -d -p 8080:8080 --name $(BINARY_NAME) $(BINARY_NAME):$(VERSION)
+	@echo "启动 Docker 容器..."
+	@docker run -d \
+		--name $(BINARY_NAME) \
+		--privileged \
+		--network=host \
+		-v $(BINARY_NAME)-data:/var/lib/frp-gui \
+		-v $(BINARY_NAME)-config:/etc/frp \
+		$(BINARY_NAME):latest
+	@echo "容器已启动,访问: http://localhost:8080"
+
+docker-stop: ## 停止 Docker 容器
+	@docker stop $(BINARY_NAME) || true
+
+docker-rm: ## 删除 Docker 容器
+	@docker rm -f $(BINARY_NAME) || true
+
+docker-restart: ## 重启 Docker 容器
+	@docker restart $(BINARY_NAME)
+
+docker-logs: ## 查看 Docker 容器日志
+	@docker logs -f $(BINARY_NAME)
+
+docker-exec: ## 进入 Docker 容器
+	@docker exec -it $(BINARY_NAME) bash
+
+docker-ps: ## 查看 Docker 容器状态
+	@docker ps | grep $(BINARY_NAME) || echo "容器未运行"
+
+docker-compose-up: ## 使用 docker-compose 启动
+	@cd docker && docker-compose up -d
+
+docker-compose-down: ## 使用 docker-compose 停止
+	@cd docker && docker-compose down
+
+docker-compose-logs: ## 查看 docker-compose 日志
+	@cd docker && docker-compose logs -f
+
+docker-clean: ## 清理 Docker 容器和镜像
+	@echo "清理 Docker 容器..."
+	@docker stop $(BINARY_NAME) 2>/dev/null || true
+	@docker rm $(BINARY_NAME) 2>/dev/null || true
+	@echo "清理 Docker 镜像..."
+	@docker rmi $(BINARY_NAME):$(VERSION) 2>/dev/null || true
+	@echo "清理完成"

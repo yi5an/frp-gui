@@ -10,6 +10,7 @@
 - 📊 **状态监控** - 实时查看服务状态和运行日志
 - 📝 **操作日志** - 记录所有配置变更和服务操作
 - 🔧 **开机自启** - 支持 systemd 服务管理
+- 🐳 **Docker 支持** - 提供 Docker 镜像,一键部署
 
 ## 技术栈
 
@@ -40,6 +41,27 @@ make build
 # 安装到系统
 sudo make install
 ```
+
+### Docker 部署 (推荐)
+
+```bash
+# 使用 Docker Compose 启动
+docker-compose -f docker/docker-compose.yml up -d
+
+# 或使用 Docker 命令
+docker run -d \
+  --name frp-gui \
+  --privileged \
+  --network=host \
+  -v frp-gui-data:/var/lib/frp-gui \
+  -v frp-gui-config:/etc/frp \
+  yi5an/frp-gui:latest
+
+# 访问 Web 界面
+# http://localhost:8080
+```
+
+详细文档请查看: [Docker 部署指南](docs/docker-deployment.md)
 
 ## 系统要求
 

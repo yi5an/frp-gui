@@ -1,0 +1,35 @@
+# FRP 服务端配置文件示例
+# 文件位置: /etc/frp/frps.toml
+# 文档: https://gofrp.org/zh-cn/docs/reference/server/
+
+[common]
+# 绑定地址
+bindAddr = "0.0.0.0"
+# 绑定端口
+bindPort = 7000
+
+# 认证令牌 (建议设置)
+# auth.token = "your_secure_token_here"
+
+# 虚拟主机 HTTP 端口
+vhostHTTPPort = 80
+# 虚拟主机 HTTPS 端口
+vhostHTTPSPort = 443
+
+# Dashboard 配置
+[webServer]
+addr = "0.0.0.0"
+port = 7500
+user = "admin"
+password = "admin"
+
+# 注意: 出于安全考虑,生产环境请务必:
+# 1. 修改 dashboard 用户名和密码
+# 2. 设置认证令牌 (auth.token)
+# 3. 限制 dashboard 访问权限
+
+# 示例: 启用 Prometheus 监控
+# [[httpServer.plugins]]
+# name = "prometheus"
+# addr = "0.0.0.0"
+# port = 9090

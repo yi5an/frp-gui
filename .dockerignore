@@ -1,0 +1,51 @@
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Docker
+docker
+*.md
+Dockerfile
+docker-compose.yml
+
+# 文档
+docs
+README.md
+LICENSE
+CHANGELOG.md
+
+# 开发工具
+.claude
+.vscode
+.idea
+
+# 构建产物
+frp-gui
+*.log
+*.db
+
+# 临时文件
+*.tmp
+*.swp
+*.swo
+*~
+
+# Node modules (不复制前端依赖)
+node_modules
+frontend/node_modules
+
+# Go build cache
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+go.work
+
+# 测试覆盖率
+*.coverprofile
+coverage.txt
+coverage.html

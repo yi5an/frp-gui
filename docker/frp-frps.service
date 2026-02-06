@@ -1,0 +1,36 @@
+[Unit]
+Description=Frp Server Service
+Documentation=https://gofrp.org/docs/
+After=network.target network-online.target frp-gui.service
+Wants=network-online.target
+ConditionPathExists=/usr/local/bin/frps
+
+[Service]
+Type=simple
+User=nobody
+Group=nogroup
+
+# 启动命令
+ExecStart=/usr/local/bin/frps -c /etc/frp/frps.toml
+
+# 自动重启配置
+Restart=on-failure
+RestartSec=5s
+
+# 限制资源使用
+LimitNOFILE=65536
+
+# 日志输出
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=frp-frps
+
+# 安全配置
+NoNewPrivileges=false
+PrivateTmp=true
+
+# 防止被多次启动
+RestartPreventExitStatus=23
+
+[Install]
+WantedBy=multi-user.target
