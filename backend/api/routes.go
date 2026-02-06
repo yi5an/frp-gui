@@ -51,6 +51,7 @@ func SetupRoutes(r *gin.Engine) {
 			frp.GET("/versions", handleGetVersions)
 			frp.POST("/install", handleInstallFRP)
 			frp.GET("/status", handleGetFRPStatus)
+			frp.GET("/check-env", handleCheckEnv)
 		}
 
 		// FRPS 配置管理
@@ -740,5 +741,38 @@ func handleReloadFrps(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"status": "reloaded",
+	})
+}
+
+// handleCheckEnv 环境检测
+func handleCheckEnv(c *gin.Context) {
+	scriptPath := "./scripts/check-env.sh"
+
+	output, err := services.RunShellScript(scriptPath)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"error":   err.Error(),
+			"output":  string(output),
+		})
+		return
+	}
+
+	// 尝试解析生成的 .env 文件
+	envContent, err := services.ReadFile(".env")
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"output":  string(output),
+		})
+		return
+	}
+
+	envData := services.ParseEnvFile(envContent)
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"output":  string(output),
+		"env":     envData,
 	})
 }

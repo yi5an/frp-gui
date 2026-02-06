@@ -25,6 +25,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '服务管理' }
   },
   {
+    path: '/setup',
+    name: 'SetupWizard',
+    component: () => import('@/views/SetupWizard.vue'),
+    meta: { title: '安装向导' }
+  },
+  {
     path: '/download',
     name: 'Download',
     component: () => import('@/views/Download.vue'),
