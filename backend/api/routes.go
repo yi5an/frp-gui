@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -502,15 +503,18 @@ func handleApplyConfig(c *gin.Context) {
 
 // handleGetVersions 获取可用的 FRP 版本
 func handleGetVersions(c *gin.Context) {
+	log.Printf("handleGetVersions called")
 	installService := services.NewInstallService()
 	versions, err := installService.GetAvailableVersions()
 	if err != nil {
+		log.Printf("Error getting versions: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": err.Error(),
 		})
 		return
 	}
 
+	log.Printf("Successfully got %d versions", len(versions))
 	c.JSON(http.StatusOK, gin.H{
 		"versions": versions,
 	})

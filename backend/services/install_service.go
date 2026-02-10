@@ -6,16 +6,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // InstallService FRP 安装服务
 type InstallService struct {
-	frpConfigDir  string
+	frpConfigDir string
 	frpBinaryDir string
 	frpcBinary   string
 	frpsBinary   string
@@ -23,9 +25,9 @@ type InstallService struct {
 
 // GitHubRelease GitHub Release 信息
 type GitHubRelease struct {
-	TagName string `json:"tag_name"`
-	Name    string `json:"name"`
-	Body    string `json:"body"`
+	TagName string  `json:"tag_name"`
+	Name    string  `json:"name"`
+	Body    string  `json:"body"`
 	Assets  []Asset `json:"assets"`
 }
 
@@ -47,7 +49,7 @@ type FrpVersionInfo struct {
 // NewInstallService 创建安装服务
 func NewInstallService() *InstallService {
 	return &InstallService{
-		frpConfigDir:  "/etc/frp",
+		frpConfigDir: "/etc/frp",
 		frpBinaryDir: "/usr/local/bin",
 		frpcBinary:   "/usr/local/bin/frpc",
 		frpsBinary:   "/usr/local/bin/frps",
@@ -56,25 +58,34 @@ func NewInstallService() *InstallService {
 
 // GetAvailableVersions 获取可用的 FRP 版本列表
 func (s *InstallService) GetAvailableVersions() ([]string, error) {
-	resp, err := http.Get("https://api.github.com/repos/fatedev/frp/releases")
+	log.Printf("Fetching FRP releases from GitHub...")
+	resp, err := http.Get("https://api.github.com/repos/fatedier/frp/releases")
 	if err != nil {
+		log.Printf("Failed to fetch releases: %v", err)
 		return nil, fmt.Errorf("failed to fetch releases: %w", err)
 	}
 	defer resp.Body.Close()
 
+	log.Printf("GitHub API status: %d", resp.StatusCode)
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("GitHub API returned status %d", resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
+		log.Printf("Failed to read response: %v", err)
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
+	log.Printf("Response body length: %d bytes", len(body))
+
 	var releases []GitHubRelease
 	if err := json.Unmarshal(body, &releases); err != nil {
+		log.Printf("Failed to parse JSON: %v", err)
 		return nil, fmt.Errorf("failed to parse JSON: %w", err)
 	}
+
+	log.Printf("Found %d releases", len(releases))
 
 	// 提取版本号
 	versions := make([]string, 0, len(releases))
@@ -84,6 +95,7 @@ func (s *InstallService) GetAvailableVersions() ([]string, error) {
 		}
 	}
 
+	log.Printf("Returning %d versions", len(versions))
 	return versions, nil
 }
 
@@ -94,15 +106,35 @@ func (s *InstallService) DownloadVersion(version string, frpType string) (string
 		return "", fmt.Errorf("invalid frp type, must be 'frpc' or 'frps'")
 	}
 
-	// 构建下载 URL
-	baseURL := fmt.Sprintf("https://github.com/fatedev/frp/releases/download/%s/%s_linux_amd64.tar.gz", version, frpType)
+	log.Printf("Downloading %s version %s", frpType, version)
 
-	// 创建临时目录
-	tmpDir := os.TempDir()
-	archivePath := filepath.Join(tmpDir, fmt.Sprintf("%s_%s.tar.gz", frpType, version))
+	// 移除版本号前的 'v' 前缀用于文件名
+	versionWithoutV := strings.TrimPrefix(version, "v")
+
+	// 构建下载 URL - 下载完整包
+	baseURL := fmt.Sprintf("https://github.com/fatedier/frp/releases/download/%s/frp_%s_linux_amd64.tar.gz", version, versionWithoutV)
+	downloadURL := baseURL
+	// 某些网络环境访问 GitHub Release 资源容易超时,允许通过代理/镜像前缀加速
+	// 例如: export FRP_DOWNLOAD_PROXY=https://ghproxy.com/
+	if proxy := strings.TrimSpace(os.Getenv("FRP_DOWNLOAD_PROXY")); proxy != "" {
+		if !strings.HasSuffix(proxy, "/") {
+			proxy += "/"
+		}
+		downloadURL = proxy + baseURL
+	}
+
+	log.Printf("Download URL: %s", downloadURL)
+
+	// 使用唯一的临时文件名,避免并发安装/重复点击导致的文件冲突
+	tmpFile, err := os.CreateTemp("", fmt.Sprintf("frp_%s_linux_amd64_*.tar.gz", versionWithoutV))
+	if err != nil {
+		return "", fmt.Errorf("failed to create temp file: %w", err)
+	}
+	archivePath := tmpFile.Name()
+	_ = tmpFile.Close()
 
 	// 下载文件
-	if err := s.downloadFile(baseURL, archivePath); err != nil {
+	if err := s.downloadFile(downloadURL, archivePath); err != nil {
 		return "", err
 	}
 
@@ -116,37 +148,81 @@ func (s *InstallService) downloadFile(url, destPath string) error {
 		return fmt.Errorf("failed to create directory: %w", err)
 	}
 
-	// 创建目标文件
-	out, err := os.Create(destPath)
-	if err != nil {
-		return fmt.Errorf("failed to create file: %w", err)
-	}
-	defer out.Close()
+	// 避免之前下载的同名文件(可能由不同用户创建)导致权限/覆盖问题
+	_ = os.Remove(destPath)
+	_ = os.Remove(destPath + ".part")
 
-	// 发起 HTTP 请求
-	resp, err := http.Get(url)
-	if err != nil {
-		return fmt.Errorf("failed to download: %w", err)
-	}
-	defer resp.Body.Close()
+	client := &http.Client{Timeout: 5 * time.Minute}
+	var lastErr error
+	for attempt := 1; attempt <= 3; attempt++ {
+		partPath := destPath + ".part"
 
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download failed with status %d", resp.StatusCode)
+		// 创建目标文件
+		out, err := os.Create(partPath)
+		if err != nil {
+			return fmt.Errorf("failed to create file: %w", err)
+		}
+
+		req, err := http.NewRequest(http.MethodGet, url, nil)
+		if err != nil {
+			out.Close()
+			_ = os.Remove(partPath)
+			return fmt.Errorf("failed to create request: %w", err)
+		}
+
+		resp, err := client.Do(req)
+		if err != nil {
+			out.Close()
+			_ = os.Remove(partPath)
+			lastErr = err
+			time.Sleep(time.Duration(attempt) * time.Second)
+			continue
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			out.Close()
+			_ = os.Remove(partPath)
+			return fmt.Errorf("download failed with status %d", resp.StatusCode)
+		}
+
+		_, err = io.Copy(out, resp.Body)
+		resp.Body.Close()
+		closeErr := out.Close()
+		if err != nil {
+			_ = os.Remove(partPath)
+			lastErr = err
+			time.Sleep(time.Duration(attempt) * time.Second)
+			continue
+		}
+		if closeErr != nil {
+			_ = os.Remove(partPath)
+			lastErr = closeErr
+			time.Sleep(time.Duration(attempt) * time.Second)
+			continue
+		}
+
+		// 原子替换
+		if err := os.Rename(partPath, destPath); err != nil {
+			_ = os.Remove(partPath)
+			return fmt.Errorf("failed to finalize download: %w", err)
+		}
+
+		return nil
 	}
 
-	// 复制文件
-	_, err = io.Copy(out, resp.Body)
-	if err != nil {
-		return fmt.Errorf("failed to save file: %w", err)
+	if lastErr != nil {
+		return fmt.Errorf("failed to download: %w", lastErr)
 	}
-
-	return nil
+	return fmt.Errorf("failed to download")
 }
 
 // ExtractArchive 解压 tar.gz 文件
 func (s *InstallService) ExtractArchive(archivePath string) (string, error) {
-	tmpDir := os.TempDir()
-	extractDir := filepath.Join(tmpDir, "frp_extract")
+	extractDir, err := os.MkdirTemp("", "frp_extract_")
+	if err != nil {
+		return "", fmt.Errorf("failed to create extract dir: %w", err)
+	}
 
 	// 打开 gzip 文件
 	gzStream, err := os.Open(archivePath)
@@ -163,11 +239,6 @@ func (s *InstallService) ExtractArchive(archivePath string) (string, error) {
 
 	// 创建 tar reader
 	tarReader := tar.NewReader(gzReader)
-
-	// 创建提取目录
-	if err := os.MkdirAll(extractDir, 0755); err != nil {
-		return "", fmt.Errorf("failed to create extract dir: %w", err)
-	}
 
 	// 解压文件
 	for {
@@ -200,6 +271,11 @@ func (s *InstallService) ExtractArchive(archivePath string) (string, error) {
 			return "", fmt.Errorf("failed to write file: %w", err)
 		}
 		outFile.Close()
+
+		// 保留 tar 中的文件权限(尤其是可执行位),否则后续可能无法识别 frpc/frps
+		if err := os.Chmod(targetPath, os.FileMode(header.Mode)); err != nil {
+			return "", fmt.Errorf("failed to set file mode: %w", err)
+		}
 	}
 
 	return extractDir, nil
@@ -218,7 +294,7 @@ func (s *InstallService) InstallBinary(extractDir string, frpType string) error 
 			return nil
 		}
 
-		if info.Name() == frpType && (info.Mode()&0111) != 0 {
+		if info.Name() == frpType {
 			binaryPath = path
 		}
 
@@ -275,23 +351,42 @@ func (s *InstallService) copyFile(src, dst string) error {
 func (s *InstallService) GetInstalledVersion(frpType string) (*FrpVersionInfo, error) {
 	versionInfo := &FrpVersionInfo{}
 
+	// 使用绝对路径避免依赖 PATH（服务/容器环境下 PATH 可能不包含 /usr/local/bin）
+	binaryPath := s.frpcBinary
+	if frpType == "frps" {
+		binaryPath = s.frpsBinary
+	}
+
+	// 二进制不存在则视为未安装
+	if _, err := os.Stat(binaryPath); err != nil {
+		if os.IsNotExist(err) {
+			return versionInfo, nil
+		}
+		return nil, fmt.Errorf("failed to stat binary: %w", err)
+	}
+
 	// 获取版本
-	cmd := exec.Command(frpType, "--version")
+	cmd := exec.Command(binaryPath, "--version")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		// 未安装
-		if strings.Contains(err.Error(), "executable file not found") {
+		if strings.Contains(err.Error(), "executable file not found") || strings.Contains(err.Error(), "no such file") {
 			return versionInfo, nil
 		}
 		return nil, fmt.Errorf("failed to get version: %w", err)
 	}
 
 	// 解析版本输出
-	// 示例: "frpc version 0.52.3"
-	outputStr := string(output)
+	// 可能的输出示例:
+	// - "frpc version 0.52.3"
+	// - "0.67.0"
+	outputStr := strings.TrimSpace(string(output))
 	parts := strings.Fields(outputStr)
 	if len(parts) >= 3 {
 		versionInfo.Version = strings.TrimPrefix(parts[2], "v")
+	} else if len(parts) >= 1 {
+		// 有些版本直接输出纯版本号
+		versionInfo.Version = strings.TrimPrefix(parts[len(parts)-1], "v")
 	}
 
 	// 设置路径
@@ -326,12 +421,12 @@ Type=simple
 User=nobody
 Restart=on-failure
 RestartSec=5s
-ExecStart=%s %s -c /etc/frp/%s.toml
+ExecStart=%s -c /etc/frp/%s.toml
 LimitNOFILE=65536
 
 [Install]
 WantedBy=multi-user.target
-`, strings.ToUpper(frpType[:1])+frpType[1:], binaryPath, frpType, frpType)
+`, strings.ToUpper(frpType[:1])+frpType[1:], binaryPath, frpType)
 
 	// 写入服务文件
 	if err := os.WriteFile(servicePath, []byte(serviceContent), 0644); err != nil {

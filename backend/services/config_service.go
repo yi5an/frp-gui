@@ -31,50 +31,50 @@ type FrpcConfig struct {
 
 // CommonConfig 通用配置
 type CommonConfig struct {
-	ServerAddr      string `toml:"serverAddr"`
-	ServerPort      int    `toml:"serverPort"`
-	Auth            *AuthConfig `toml:"auth,omitempty"`
-	Transport       *TransportConfig `toml:"transport,omitempty"`
-	WebServerAddr   string `toml:"webServerAddr,omitempty"`
-	User            string `toml:"user,omitempty"`
-	Metadatas       map[string]string `toml:"metadatas,omitempty"`
+	ServerAddr    string            `toml:"serverAddr" json:"serverAddr"`
+	ServerPort    int               `toml:"serverPort" json:"serverPort"`
+	Auth          *AuthConfig       `toml:"auth,omitempty" json:"auth,omitempty"`
+	Transport     *TransportConfig  `toml:"transport,omitempty" json:"transport,omitempty"`
+	WebServerAddr string            `toml:"webServerAddr,omitempty" json:"webServerAddr,omitempty"`
+	User          string            `toml:"user,omitempty" json:"user,omitempty"`
+	Metadatas     map[string]string `toml:"metadatas,omitempty" json:"metadatas,omitempty"`
 }
 
 // AuthConfig 认证配置
 type AuthConfig struct {
-	Method      string `toml:"method,omitempty"`
-	Token       string `toml:"token,omitempty"`
-	SSHKey      string `toml:"sshKey,omitempty"`
+	Method string `toml:"method,omitempty" json:"method,omitempty"`
+	Token  string `toml:"token,omitempty" json:"token,omitempty"`
+	SSHKey string `toml:"sshKey,omitempty" json:"sshKey,omitempty"`
 }
 
 // TransportConfig 传输层配置
 type TransportConfig struct {
-	Protocol        string `toml:"protocol,omitempty"`
-	DialServerTimeout int64 `toml:"dialServerTimeout,omitempty"`
-	DialServerKeepAlive int64 `toml:"dialServerKeepAlive,omitempty"`
-	ConnectServerTimeout int64 `toml:"connectServerTimeout,omitempty"`
+	Protocol             string `toml:"protocol,omitempty" json:"protocol,omitempty"`
+	DialServerTimeout    int64  `toml:"dialServerTimeout,omitempty" json:"dialServerTimeout,omitempty"`
+	DialServerKeepAlive  int64  `toml:"dialServerKeepAlive,omitempty" json:"dialServerKeepAlive,omitempty"`
+	ConnectServerTimeout int64  `toml:"connectServerTimeout,omitempty" json:"connectServerTimeout,omitempty"`
 }
 
 // ProxyConfig 代理配置
 type ProxyConfig struct {
-	Name       string                 `toml:"name"`
-	Type       string                 `toml:"type"`
-	LocalIP    string                 `toml:"localIP,omitempty"`
-	LocalPort  int                    `toml:"localPort"`
-	RemotePort int                    `toml:"remotePort,omitempty"`
-	CustomDomains []string            `toml:"customDomains,omitempty"`
-	Subdomain  string                 `toml:"subdomain,omitempty"`
-	HealthCheck *HealthCheckConfig    `toml:"healthCheck,omitempty"`
-	Extra      map[string]interface{} `toml:"extra,omitempty"`
+	Name          string                 `toml:"name" json:"name"`
+	Type          string                 `toml:"type" json:"type"`
+	LocalIP       string                 `toml:"localIP,omitempty" json:"localIP,omitempty"`
+	LocalPort     int                    `toml:"localPort" json:"localPort"`
+	RemotePort    int                    `toml:"remotePort,omitempty" json:"remotePort,omitempty"`
+	CustomDomains []string               `toml:"customDomains,omitempty" json:"customDomains,omitempty"`
+	Subdomain     string                 `toml:"subdomain,omitempty" json:"subdomain,omitempty"`
+	HealthCheck   *HealthCheckConfig     `toml:"healthCheck,omitempty" json:"healthCheck,omitempty"`
+	Extra         map[string]interface{} `toml:"extra,omitempty" json:"extra,omitempty"`
 }
 
 // HealthCheckConfig 健康检查配置
 type HealthCheckConfig struct {
-	Type           string `toml:"type,omitempty"`
-	URL            string `toml:"url,omitempty"`
-	IntervalSeconds int   `toml:"intervalSeconds,omitempty"`
-	TimeoutSeconds int   `toml:"timeoutSeconds,omitempty"`
-	MaxFailed      int    `toml:"maxFailed,omitempty"`
+	Type            string `toml:"type,omitempty" json:"type,omitempty"`
+	URL             string `toml:"url,omitempty" json:"url,omitempty"`
+	IntervalSeconds int    `toml:"intervalSeconds,omitempty" json:"intervalSeconds,omitempty"`
+	TimeoutSeconds  int    `toml:"timeoutSeconds,omitempty" json:"timeoutSeconds,omitempty"`
+	MaxFailed       int    `toml:"maxFailed,omitempty" json:"maxFailed,omitempty"`
 }
 
 // LoadConfig 加载配置文件
@@ -335,7 +335,7 @@ func NormalizeName(name string) string {
 	// 移除特殊字符,只保留字母、数字、下划线和连字符
 	name = strings.Map(func(r rune) rune {
 		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
-		   (r >= '0' && r <= '9') || r == '_' || r == '-' {
+			(r >= '0' && r <= '9') || r == '_' || r == '-' {
 			return r
 		}
 		return -1

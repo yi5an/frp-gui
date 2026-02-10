@@ -3,7 +3,7 @@ import type { AxiosInstance, AxiosResponse } from 'axios'
 import { ElMessage } from 'element-plus'
 
 // 创建 axios 实例
-const request: AxiosInstance = axios.create({
+export const request: AxiosInstance = axios.create({
   baseURL: '/api',
   timeout: 30000,
   headers: {
@@ -25,9 +25,11 @@ request.interceptors.request.use(
 // 响应拦截器
 request.interceptors.response.use(
   (response: AxiosResponse) => {
+    console.log('[API] 响应成功:', response.config.url, response.data)
     return response.data
   },
   (error) => {
+    console.error('[API] 响应失败:', error.config?.url, error)
     const message = error.response?.data?.error || error.message || '请求失败'
     ElMessage.error(message)
     return Promise.reject(error)
@@ -65,14 +67,22 @@ export interface CommonConfig {
 }
 
 export interface ServiceStatus {
-  name: string
-  loadState: string
-  activeState: string
-  subState: string
-  description: string
-  enabled: boolean
-  mainPID: number
-  memoryCurrent: number
+  name?: string
+  Name?: string
+  loadState?: string
+  LoadState?: string
+  activeState?: string
+  ActiveState?: string
+  subState?: string
+  SubState?: string
+  description?: string
+  Description?: string
+  enabled?: boolean
+  Enabled?: boolean
+  mainPID?: number
+  MainPID?: number
+  memoryCurrent?: number
+  MemoryCurrent?: number
 }
 
 // API 方法
@@ -122,7 +132,7 @@ export const api = {
   frp: {
     getVersions: () => request.get<{ versions: string[] }>('/frp/versions'),
     install: (data: { version: string; frp_type?: string }) =>
-      request.post('/frp/install', data),
+      request.post('/frp/install', data, { timeout: 10 * 60 * 1000 }),
     getStatus: () => request.get('/frp/status')
   },
 
@@ -146,7 +156,7 @@ export const api = {
 
 // 导出便捷方法
 export const getAvailableVersions = () => request.get<{ versions: string[] }>('/frp/versions')
-export const installFRP = (data: { version: string; frp_type?: string }) => request.post('/frp/install', data)
+export const installFRP = (data: { version: string; frp_type?: string }) => request.post('/frp/install', data, { timeout: 10 * 60 * 1000 })
 export const getFRPStatus = () => request.get('/frp/status')
 export const getFrpsConfig = () => request.get<any>('/frps/config')
 export const updateFrpsConfig = (config: any) => request.put('/frps/config', config)
@@ -157,4 +167,4 @@ export const deleteFrpsProxy = (id: string) => request.delete(`/frps/proxies/${i
 export const reloadFrps = () => request.post('/frps/reload')
 
 
-export default request
+export default api

@@ -4,13 +4,19 @@ import type { RouteRecordRaw } from 'vue-router'
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
-    redirect: '/dashboard'
+    redirect: '/service'
   },
   {
     path: '/dashboard',
     name: 'Dashboard',
     component: () => import('@/views/Dashboard.vue'),
     meta: { title: '仪表盘' }
+  },
+  {
+    path: '/wizard',
+    name: 'InstallWizard',
+    component: () => import('@/views/InstallWizard.vue'),
+    meta: { title: '安装向导' }
   },
   {
     path: '/config',

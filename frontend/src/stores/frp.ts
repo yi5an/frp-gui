@@ -32,10 +32,20 @@ export const useFrpStore = defineStore('frp', () => {
   async function fetchConfig() {
     try {
       loading.value = true
+      console.log('[Store] 开始获取配置...')
       const data = await api.config.get()
-      config.value = data
+      console.log('[Store] 后端返回的配置数据:', data)
+
+      // 合并后端返回的数据，保留默认的 auth 和 transport 配置
+      config.value = {
+        serverAddr: data.serverAddr || config.value.serverAddr,
+        serverPort: data.serverPort || config.value.serverPort,
+        auth: data.auth || config.value.auth,
+        transport: data.transport || config.value.transport
+      }
+      console.log('[Store] 合并后的配置:', config.value)
     } catch (error) {
-      console.error('Failed to fetch config:', error)
+      console.error('[Store] 获取配置失败:', error)
       throw error
     } finally {
       loading.value = false
@@ -122,7 +132,19 @@ export const useFrpStore = defineStore('frp', () => {
   async function fetchServiceStatus(service: string = 'frpc') {
     try {
       const data = await api.service.getStatus(service)
-      serviceStatus.value = data
+      console.log('[Store] 后端返回的服务状态:', data)
+      // 转换 PascalCase 到 camelCase
+      serviceStatus.value = {
+        name: data.Name || data.name,
+        loadState: data.LoadState || data.loadState,
+        activeState: data.ActiveState || data.activeState,
+        subState: data.SubState || data.subState,
+        description: data.Description || data.description,
+        enabled: data.Enabled !== undefined ? data.Enabled : data.enabled,
+        mainPID: data.MainPID || data.mainPID,
+        memoryCurrent: data.MemoryCurrent || data.memoryCurrent
+      }
+      console.log('[Store] 转换后的服务状态:', serviceStatus.value)
     } catch (error) {
       console.error('Failed to fetch service status:', error)
       throw error

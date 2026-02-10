@@ -64,6 +64,7 @@
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import {
+  MagicStick,
   Odometer,
   Setting,
   Service,
@@ -81,11 +82,12 @@ const frpStore = useFrpStore()
 const version = '1.0.0'
 
 const menuItems = [
+  { path: '/wizard', icon: MagicStick, title: '安装向导' },
   { path: '/dashboard', icon: Odometer, title: '仪表盘' },
-  { path: '/config', icon: Setting, title: '配置管理' },
+  { path: '/config', icon: Setting, title: '客户端配置' },
+  { path: '/frps-config', icon: FolderOpened, title: '服务端配置' },
   { path: '/service', icon: Service, title: '服务管理' },
-  { path: '/download', icon: Download, title: '安装管理' },
-  { path: '/frps-config', icon: FolderOpened, title: 'FRPS 配置' },
+  { path: '/download', icon: Download, title: '版本管理' },
   { path: '/settings', icon: Tools, title: '设置' }
 ]
 

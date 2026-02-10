@@ -131,7 +131,7 @@
           <el-input-number v-model="proxyForm.localPort" :min="1" :max="65535" />
         </el-form-item>
         <el-form-item v-if="proxyForm.type === 'tcp' || proxyForm.type === 'udp'" label="远程端口">
-          <el-input-number v-model="proxyForm.remotePort!" :min="1" :max="65535" />
+          <el-input-number v-model="proxyForm.remotePort" :min="1" :max="65535" />
         </el-form-item>
         <el-form-item v-if="proxyForm.type === 'http' || proxyForm.type === 'https'" label="自定义域名">
           <el-input v-model="customDomainInput" placeholder="多个域名用逗号分隔" />
@@ -154,11 +154,12 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Check } from '@element-plus/icons-vue'
 import Layout from '@/components/Layout.vue'
 import { useFrpStore } from '@/stores/frp'
-import type { ProxyConfig } from '@/api'
+import { storeToRefs } from 'pinia'
 
 const frpStore = useFrpStore()
 
-const { config, proxies, loading } = frpStore
+// 使用 storeToRefs 保持响应性
+const { config, proxies, loading } = storeToRefs(frpStore)
 
 // 服务器配置
 const serverConfig = ref({
@@ -179,8 +180,8 @@ const authToken = ref('')
 
 // 代理表单
 const dialogVisible = ref(false)
-const editingProxy = ref<string | null>(null)
-const proxyForm = ref<ProxyConfig>({
+const editingProxy = ref(null)
+const proxyForm = ref({
   name: '',
   type: 'tcp',
   localIP: '0.0.0.0',
@@ -192,20 +193,33 @@ const proxyForm = ref<ProxyConfig>({
 
 const customDomainInput = computed({
   get: () => proxyForm.value.customDomains?.join(', ') || '',
-  set: (val: string) => {
+  set: (val) => {
     proxyForm.value.customDomains = val.split(',').map(s => s.trim()).filter(s => s)
   }
 })
 
 onMounted(async () => {
   try {
+    console.log('[Config] onMounted 开始')
     await frpStore.fetchConfig()
+    console.log('[Config] fetchConfig 完成')
+    console.log('[Config] store.config.value:', config.value)
+
     serverConfig.value = { ...config.value }
+    console.log('[Config] serverConfig.value 赋值后:', serverConfig.value)
+
     authMethod.value = config.value.auth?.method || 'token'
     authToken.value = config.value.auth?.token || ''
     transportProtocol.value = config.value.transport?.protocol || 'tcp'
+
+    console.log('[Config] authMethod:', authMethod.value)
+    console.log('[Config] authToken:', authToken.value)
+    console.log('[Config] transportProtocol:', transportProtocol.value)
+
     await frpStore.fetchProxies()
+    console.log('[Config] fetchProxies 完成')
   } catch (error) {
+    console.error('[Config] 加载配置失败:', error)
     ElMessage.error('加载配置失败')
   }
 })
@@ -244,7 +258,7 @@ function showAddDialog() {
   dialogVisible.value = true
 }
 
-function handleEdit(proxy: ProxyConfig) {
+function handleEdit(proxy) {
   editingProxy.value = proxy.name
   proxyForm.value = { ...proxy }
   dialogVisible.value = true
@@ -265,7 +279,7 @@ async function handleSaveProxy() {
   }
 }
 
-async function handleDelete(proxy: ProxyConfig) {
+async function handleDelete(proxy) {
   try {
     await ElMessageBox.confirm(`确定要删除代理 "${proxy.name}" 吗?`, '提示', {
       type: 'warning'

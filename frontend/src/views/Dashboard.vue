@@ -1,199 +1,203 @@
 <template>
-  <div class="dashboard-page">
-    <!-- 顶部大卡片 - 服务状态 -->
-    <div class="status-card-container">
-      <div class="status-card">
-        <!-- 左侧: 圆形状态指示器 -->
-        <div class="status-indicator">
-          <div class="indicator-circle">
-            <!-- 旋转动画 -->
-            <div v-if="isServiceRunning" class="circle-animation circle-1"></div>
-            <div v-if="isServiceRunning" class="circle-animation circle-2"></div>
-            <div v-if="isServiceRunning" class="circle-animation circle-3"></div>
+  <el-container class="dashboard-container">
+    <Layout>
+      <div class="dashboard-page">
+        <!-- 顶部大卡片 - 服务状态 -->
+        <div class="status-card-container">
+          <div class="status-card">
+            <!-- 左侧: 圆形状态指示器 -->
+            <div class="status-indicator">
+              <div class="indicator-circle">
+                <!-- 旋转动画 -->
+                <div v-if="isServiceRunning" class="circle-animation circle-1"></div>
+                <div v-if="isServiceRunning" class="circle-animation circle-2"></div>
+                <div v-if="isServiceRunning" class="circle-animation circle-3"></div>
 
-            <!-- 中心图标 -->
-            <div class="indicator-center">
-              <el-icon :size="64" :color="isServiceRunning ? '#7EC050' : '#E47470'">
-                <component :is="isServiceRunning ? 'CircleCheck' : 'CircleClose'" />
-              </el-icon>
+                <!-- 中心图标 -->
+                <div class="indicator-center">
+                  <el-icon :size="64" :color="isServiceRunning ? '#7EC050' : '#E47470'">
+                    <component :is="isServiceRunning ? 'CircleCheck' : 'CircleClose'" />
+                  </el-icon>
+                </div>
+              </div>
+            </div>
+
+            <!-- 右侧: 状态信息 -->
+            <div class="status-info">
+              <div class="status-title">
+                <el-icon :size="24" :color="isServiceRunning ? '#7EC050' : '#E47470'">
+                  <component :is="isServiceRunning ? 'CircleCheck' : 'CircleClose'" />
+                </el-icon>
+                <span class="status-text">
+                  {{ isServiceRunning ? 'FRPC 运行中' : 'FRPC 已停止' }}
+                </span>
+              </div>
+
+              <div v-if="isServiceRunning && serviceStatus" class="status-details">
+                <div class="detail-item">
+                  <span class="detail-label">运行时间:</span>
+                  <span class="detail-value">{{ formatUptime }}</span>
+                </div>
+                <div class="detail-item">
+                  <span class="detail-label">进程 ID:</span>
+                  <span class="detail-value">{{ serviceStatus.mainPID || '-' }}</span>
+                </div>
+                <div class="detail-item">
+                  <span class="detail-label">内存使用:</span>
+                  <span class="detail-value">{{ formatMemory(serviceStatus.memoryCurrent) }}</span>
+                </div>
+              </div>
+
+              <div class="status-actions">
+                <el-button
+                  v-if="!isServiceRunning"
+                  type="primary"
+                  size="large"
+                  :icon="VideoPlay"
+                  @click="handleStart"
+                  :loading="loading"
+                >
+                  启动服务
+                </el-button>
+                <el-button
+                  v-else
+                  type="danger"
+                  size="large"
+                  :icon="VideoPause"
+                  @click="handleStop"
+                  :loading="loading"
+                >
+                  停止服务
+                </el-button>
+                <el-button
+                  size="large"
+                  :icon="Refresh"
+                  @click="handleRestart"
+                  :loading="loading"
+                >
+                  重启
+                </el-button>
+                <el-button
+                  size="large"
+                  @click="$router.push('/service')"
+                >
+                  查看日志
+                </el-button>
+              </div>
             </div>
           </div>
-        </div>
+            </div>
 
-        <!-- 右侧: 状态信息 -->
-        <div class="status-info">
-          <div class="status-title">
-            <el-icon :size="24" :color="isServiceRunning ? '#7EC050' : '#E47470'">
-              <component :is="isServiceRunning ? 'CircleCheck' : 'CircleClose'" />
-            </el-icon>
-            <span class="status-text">
-              {{ isServiceRunning ? 'FRPC 运行中' : 'FRPC 已停止' }}
-            </span>
+        <!-- 配置卡片 -->
+        <el-row :gutter="20" class="config-cards">
+          <el-col :xs="24" :sm="12" :md="8">
+            <div class="info-card server-card">
+              <div class="card-icon">
+                <el-icon :size="32" color="#5A3DAA"><Connection /></el-icon>
+              </div>
+              <div class="card-content">
+                <div class="card-title">服务器地址</div>
+                <div class="card-value">{{ config.serverAddr }}</div>
+                <div class="card-subtitle">端口: {{ config.serverPort }}</div>
+              </div>
+            </div>
+          </el-col>
+
+          <el-col :xs="24" :sm="12" :md="8">
+            <div class="info-card proxy-card">
+              <div class="card-icon">
+                <el-icon :size="32" color="#7EC050"><List /></el-icon>
+              </div>
+              <div class="card-content">
+                <div class="card-title">代理数量</div>
+                <div class="card-value">{{ proxyCount }}</div>
+                <div class="card-subtitle">个规则</div>
+              </div>
+            </div>
+          </el-col>
+
+          <el-col :xs="24" :sm="12" :md="8">
+            <div class="info-card auth-card">
+              <div class="card-icon">
+                <el-icon :size="32" color="#5ec7fe"><Lock /></el-icon>
+              </div>
+              <div class="card-content">
+                <div class="card-title">认证方式</div>
+                <div class="card-value">{{ config.auth?.method || '无' }}</div>
+                <div class="card-subtitle">{{ config.transport?.protocol || 'tcp' }}</div>
+              </div>
+            </div>
+          </el-col>
+            </el-row>
+
+        <!-- 代理列表 -->
+        <div class="proxy-section">
+          <div class="section-header">
+            <h3>代理列表</h3>
+            <el-button type="primary" :icon="Plus" @click="$router.push('/config')">
+              添加代理
+            </el-button>
           </div>
 
-          <div v-if="isServiceRunning && serviceStatus" class="status-details">
-            <div class="detail-item">
-              <span class="detail-label">运行时间:</span>
-              <span class="detail-value">{{ formatUptime }}</span>
-            </div>
-            <div class="detail-item">
-              <span class="detail-label">进程 ID:</span>
-              <span class="detail-value">{{ serviceStatus.mainPID || '-' }}</span>
-            </div>
-            <div class="detail-item">
-              <span class="detail-label">内存使用:</span>
-              <span class="detail-value">{{ formatMemory(serviceStatus.memoryCurrent) }}</span>
-            </div>
-          </div>
+          <el-empty v-if="proxies.length === 0" description="暂无代理配置" />
 
-          <div class="status-actions">
-            <el-button
-              v-if="!isServiceRunning"
-              type="primary"
-              size="large"
-              :icon="VideoPlay"
-              @click="handleStart"
-              :loading="loading"
+          <el-row v-else :gutter="15">
+            <el-col
+              v-for="proxy in proxies"
+              :key="proxy.name"
+              :xs="24"
+              :sm="12"
+              :md="8"
+              :lg="6"
+              class="proxy-col"
             >
-              启动服务
-            </el-button>
-            <el-button
-              v-else
-              type="danger"
-              size="large"
-              :icon="VideoPause"
-              @click="handleStop"
-              :loading="loading"
-            >
-              停止服务
-            </el-button>
-            <el-button
-              size="large"
-              :icon="Refresh"
-              @click="handleRestart"
-              :loading="loading"
-            >
-              重启
-            </el-button>
-            <el-button
-              size="large"
-              @click="$router.push('/service')"
-            >
-              查看日志
-            </el-button>
-          </div>
+              <div class="proxy-card" :class="`proxy-type-${proxy.type}`">
+                <div class="proxy-header">
+                  <el-tag size="small" :type="getProxyTypeTag(proxy.type)">
+                    {{ proxy.type.toUpperCase() }}
+                  </el-tag>
+                  <el-dropdown>
+                    <el-button type="text" :icon="MoreFilled" />
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item @click="handleEdit(proxy)">
+                          <el-icon><Edit /></el-icon>
+                          编辑
+                        </el-dropdown-item>
+                        <el-dropdown-item @click="handleDelete(proxy)">
+                          <el-icon><Delete /></el-icon>
+                          删除
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </div>
+
+                <div class="proxy-name">{{ proxy.name }}</div>
+
+                <div class="proxy-info">
+                  <div class="info-item">
+                    <span class="label">本地:</span>
+                    <span class="value">{{ proxy.localIP || '0.0.0.0' }}:{{ proxy.localPort }}</span>
+                  </div>
+
+                  <div class="info-item" v-if="proxy.type === 'tcp' || proxy.type === 'udp'">
+                    <span class="label">远程:</span>
+                    <span class="value">:{{ proxy.remotePort }}</span>
+                  </div>
+
+                  <div class="info-item" v-if="proxy.type === 'http' || proxy.type === 'https'">
+                    <span class="label">域名:</span>
+                    <span class="value">{{ proxy.customDomains?.[0] || proxy.subdomain || '-' }}</span>
+                  </div>
+                </div>
+              </div>
+            </el-col>
+          </el-row>
         </div>
       </div>
-    </div>
-
-    <!-- 配置卡片 -->
-    <el-row :gutter="20" class="config-cards">
-      <el-col :xs="24" :sm="12" :md="8">
-        <div class="info-card server-card">
-          <div class="card-icon">
-            <el-icon :size="32" color="#5A3DAA"><Connection /></el-icon>
-          </div>
-          <div class="card-content">
-            <div class="card-title">服务器地址</div>
-            <div class="card-value">{{ config.serverAddr }}</div>
-            <div class="card-subtitle">端口: {{ config.serverPort }}</div>
-          </div>
-        </div>
-      </el-col>
-
-      <el-col :xs="24" :sm="12" :md="8">
-        <div class="info-card proxy-card">
-          <div class="card-icon">
-            <el-icon :size="32" color="#7EC050"><List /></el-icon>
-          </div>
-          <div class="card-content">
-            <div class="card-title">代理数量</div>
-            <div class="card-value">{{ proxyCount }}</div>
-            <div class="card-subtitle">个规则</div>
-          </div>
-        </div>
-      </el-col>
-
-      <el-col :xs="24" :sm="12" :md="8">
-        <div class="info-card auth-card">
-          <div class="card-icon">
-            <el-icon :size="32" color="#5ec7fe"><Lock /></el-icon>
-          </div>
-          <div class="card-content">
-            <div class="card-title">认证方式</div>
-            <div class="card-value">{{ config.auth?.method || '无' }}</div>
-            <div class="card-subtitle">{{ config.transport?.protocol || 'tcp' }}</div>
-          </div>
-        </div>
-      </el-col>
-    </el-row>
-
-    <!-- 代理列表 -->
-    <div class="proxy-section">
-      <div class="section-header">
-        <h3>代理列表</h3>
-        <el-button type="primary" :icon="Plus" @click="$router.push('/config')">
-          添加代理
-        </el-button>
-      </div>
-
-      <el-empty v-if="proxies.length === 0" description="暂无代理配置" />
-
-      <el-row v-else :gutter="15">
-        <el-col
-          v-for="proxy in proxies"
-          :key="proxy.name"
-          :xs="24"
-          :sm="12"
-          :md="8"
-          :lg="6"
-          class="proxy-col"
-        >
-          <div class="proxy-card" :class="`proxy-type-${proxy.type}`">
-            <div class="proxy-header">
-              <el-tag size="small" :type="getProxyTypeTag(proxy.type)">
-                {{ proxy.type.toUpperCase() }}
-              </el-tag>
-              <el-dropdown>
-                <el-button type="text" :icon="MoreFilled" />
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item @click="handleEdit(proxy)">
-                      <el-icon><Edit /></el-icon>
-                      编辑
-                    </el-dropdown-item>
-                    <el-dropdown-item @click="handleDelete(proxy)">
-                      <el-icon><Delete /></el-icon>
-                      删除
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </div>
-
-            <div class="proxy-name">{{ proxy.name }}</div>
-
-            <div class="proxy-info">
-              <div class="info-item">
-                <span class="label">本地:</span>
-                <span class="value">{{ proxy.localIP || '0.0.0.0' }}:{{ proxy.localPort }}</span>
-              </div>
-
-              <div class="info-item" v-if="proxy.type === 'tcp' || proxy.type === 'udp'">
-                <span class="label">远程:</span>
-                <span class="value">:{{ proxy.remotePort }}</span>
-              </div>
-
-              <div class="info-item" v-if="proxy.type === 'http' || proxy.type === 'https'">
-                <span class="label">域名:</span>
-                <span class="value">{{ proxy.customDomains?.[0] || proxy.subdomain || '-' }}</span>
-              </div>
-            </div>
-          </div>
-        </el-col>
-      </el-row>
-    </div>
-  </div>
+    </Layout>
+  </el-container>
 </template>
 
 <script setup lang="ts">
@@ -214,14 +218,17 @@ import {
   Edit,
   Delete
 } from '@element-plus/icons-vue'
+import Layout from '@/components/Layout.vue'
 import { useFrpStore } from '@/stores/frp'
+import { storeToRefs } from 'pinia'
 
 const router = useRouter()
 const frpStore = useFrpStore()
 
-const { config, proxies, serviceStatus, loading, isServiceRunning, proxyCount } = frpStore
+// 使用 storeToRefs 保持响应性
+const { config, proxies, serviceStatus, loading, isServiceRunning, proxyCount } = storeToRefs(frpStore)
 
-const startTime = ref<Date | null>(null)
+const startTime = ref(null)
 
 // 计算运行时间
 const formatUptime = computed(() => {
@@ -242,15 +249,23 @@ const formatUptime = computed(() => {
 
 onMounted(async () => {
   try {
+    console.log('[Dashboard] 开始加载数据...')
     await Promise.all([
       frpStore.fetchConfig(),
       frpStore.fetchProxies(),
       frpStore.fetchServiceStatus()
     ])
+    console.log('[Dashboard] 数据加载完成')
+    console.log('[Dashboard] config.value:', config.value)
+    console.log('[Dashboard] proxies.value:', proxies.value)
+    console.log('[Dashboard] serviceStatus.value:', serviceStatus.value)
+    console.log('[Dashboard] isServiceRunning.value:', isServiceRunning.value)
+
     if (isServiceRunning.value) {
       startTime.value = new Date()
     }
   } catch (error) {
+    console.error('[Dashboard] 加载数据失败:', error)
     ElMessage.error('加载数据失败')
   }
 })
@@ -285,11 +300,11 @@ async function handleRestart() {
   }
 }
 
-function handleEdit(proxy: any) {
+function handleEdit(proxy) {
   router.push({ name: 'Config', query: { edit: proxy.name } })
 }
 
-async function handleDelete(proxy: any) {
+async function handleDelete(proxy) {
   try {
     await ElMessageBox.confirm(`确定要删除代理 "${proxy.name}" 吗?`, '提示', {
       type: 'warning'
@@ -301,14 +316,14 @@ async function handleDelete(proxy: any) {
   }
 }
 
-function formatMemory(bytes?: number) {
+function formatMemory(bytes) {
   if (!bytes) return '-'
   const mb = bytes / 1024 / 1024
   return `${mb.toFixed(2)} MB`
 }
 
-function getProxyTypeTag(type: string) {
-  const tags: Record<string, string> = {
+function getProxyTypeTag(type) {
+  const tags = {
     tcp: 'success',
     udp: 'info',
     http: 'warning',
@@ -319,6 +334,10 @@ function getProxyTypeTag(type: string) {
 </script>
 
 <style scoped>
+.dashboard-container {
+  height: 100%;
+}
+
 .dashboard-page {
   width: 100%;
   height: 100%;

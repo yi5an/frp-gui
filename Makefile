@@ -19,7 +19,7 @@ dev: ## 启动开发模式 (前端 + 后端)
 
 dev-backend: ## 启动后端开发服务器
 	@echo "启动后端服务器 :8080"
-	@cd $(BUILD_DIR) && go run main.go
+	@cd $(BUILD_DIR) && PORT=8081 go run main.go
 
 dev-frontend: ## 启动前端开发服务器
 	@echo "启动前端开发服务器 :5173"

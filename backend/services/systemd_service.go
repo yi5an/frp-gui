@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -10,16 +11,40 @@ import (
 
 // SystemdService 封装 systemd D-Bus API
 type SystemdService struct {
-	conn *dbus.Conn
+	conn   *dbus.Conn
+	useCmd bool
+}
+
+func normalizeUnitName(serviceName string) string {
+	name := strings.TrimSpace(serviceName)
+	if name == "" {
+		name = "frpc"
+	}
+
+	// 兼容旧的简写服务名
+	switch name {
+	case "frpc":
+		name = "frp-frpc"
+	case "frps":
+		name = "frp-frps"
+	}
+
+	if !strings.HasSuffix(name, ".service") {
+		name += ".service"
+	}
+
+	return name
 }
 
 // NewSystemdService 创建新的 SystemdService 实例
 func NewSystemdService() (*SystemdService, error) {
 	conn, err := dbus.NewSystemdConnection()
 	if err != nil {
-		return nil, fmt.Errorf("failed to connect to systemd: %w", err)
+		// 在某些环境（容器/无权限/无 D-Bus）下无法连接 systemd D-Bus。
+		// 这里回退到 systemctl 命令方式，保证基础功能可用。
+		return &SystemdService{conn: nil, useCmd: true}, nil
 	}
-	return &SystemdService{conn: conn}, nil
+	return &SystemdService{conn: conn, useCmd: false}, nil
 }
 
 // Close 关闭 D-Bus 连接
@@ -29,23 +54,33 @@ func (s *SystemdService) Close() {
 	}
 }
 
+func (s *SystemdService) systemctl(args ...string) (string, error) {
+	out, err := exec.Command("systemctl", args...).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("systemctl %s failed: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return string(out), nil
+}
+
 // ServiceStatus 服务状态
 type ServiceStatus struct {
-	Name         string
-	LoadState    string
-	ActiveState  string
-	SubState     string
-	Description  string
-	Enabled      bool
-	MainPID      int32
-	StartupTime  time.Time
+	Name          string
+	LoadState     string
+	ActiveState   string
+	SubState      string
+	Description   string
+	Enabled       bool
+	MainPID       int32
+	StartupTime   time.Time
 	MemoryCurrent uint64
 }
 
 // StartService 启动服务
 func (s *SystemdService) StartService(serviceName string) error {
-	if !strings.HasSuffix(serviceName, ".service") {
-		serviceName += ".service"
+	serviceName = normalizeUnitName(serviceName)
+	if s.useCmd {
+		_, err := s.systemctl("start", serviceName)
+		return err
 	}
 
 	// 使用 Replace 模式替换现有任务
@@ -59,8 +94,10 @@ func (s *SystemdService) StartService(serviceName string) error {
 
 // StopService 停止服务
 func (s *SystemdService) StopService(serviceName string) error {
-	if !strings.HasSuffix(serviceName, ".service") {
-		serviceName += ".service"
+	serviceName = normalizeUnitName(serviceName)
+	if s.useCmd {
+		_, err := s.systemctl("stop", serviceName)
+		return err
 	}
 
 	_, err := s.conn.StopUnit(serviceName, "replace", nil)
@@ -73,8 +110,10 @@ func (s *SystemdService) StopService(serviceName string) error {
 
 // RestartService 重启服务
 func (s *SystemdService) RestartService(serviceName string) error {
-	if !strings.HasSuffix(serviceName, ".service") {
-		serviceName += ".service"
+	serviceName = normalizeUnitName(serviceName)
+	if s.useCmd {
+		_, err := s.systemctl("restart", serviceName)
+		return err
 	}
 
 	// 先尝试停止,然后启动
@@ -88,15 +127,52 @@ func (s *SystemdService) RestartService(serviceName string) error {
 
 // GetServiceStatus 获取服务状态
 func (s *SystemdService) GetServiceStatus(serviceName string) (*ServiceStatus, error) {
-	if !strings.HasSuffix(serviceName, ".service") {
-		serviceName += ".service"
+	serviceName = normalizeUnitName(serviceName)
+	if s.useCmd {
+		out, err := s.systemctl(
+			"show",
+			serviceName,
+			"--no-page",
+			"--property=LoadState,ActiveState,SubState,Description,MainPID,MemoryCurrent,UnitFileState",
+		)
+		if err != nil {
+			return nil, err
+		}
+		props := map[string]string{}
+		for _, line := range strings.Split(out, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			k, v, ok := strings.Cut(line, "=")
+			if !ok {
+				continue
+			}
+			props[k] = v
+		}
+
+		status := &ServiceStatus{Name: serviceName}
+		status.LoadState = props["LoadState"]
+		status.ActiveState = props["ActiveState"]
+		status.SubState = props["SubState"]
+		status.Description = props["Description"]
+		if pidStr := props["MainPID"]; pidStr != "" {
+			var pid uint32
+			_, _ = fmt.Sscanf(pidStr, "%d", &pid)
+			status.MainPID = int32(pid)
+		}
+		if memStr := props["MemoryCurrent"]; memStr != "" {
+			var mem uint64
+			_, _ = fmt.Sscanf(memStr, "%d", &mem)
+			status.MemoryCurrent = mem
+		}
+		ufs := props["UnitFileState"]
+		status.Enabled = ufs == "enabled" || ufs == "enabled-runtime"
+		return status, nil
 	}
 
-	// 获取服务单元
-	unitPath := "/org/freedesktop/systemd1/unit/" + strings.ReplaceAll(serviceName, ".", "_2e")
-
-	// 获取所有属性
-	props, err := s.conn.GetAllProperties(unitPath)
+	// 获取属性（注意：这里需要传 unit name，而不是 object path）
+	props, err := s.conn.GetUnitProperties(serviceName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get service properties: %w", err)
 	}
@@ -133,13 +209,18 @@ func (s *SystemdService) GetServiceStatus(serviceName string) (*ServiceStatus, e
 
 // IsServiceEnabled 检查服务是否启用开机自启
 func (s *SystemdService) IsServiceEnabled(serviceName string) (bool, error) {
-	if !strings.HasSuffix(serviceName, ".service") {
-		serviceName += ".service"
+	serviceName = normalizeUnitName(serviceName)
+	if s.useCmd {
+		out, err := s.systemctl("is-enabled", serviceName)
+		if err != nil {
+			// is-enabled 对于不存在的 unit 会返回非 0
+			return false, err
+		}
+		state := strings.TrimSpace(out)
+		return state == "enabled" || state == "enabled-runtime", nil
 	}
 
-	unitPath := "/org/freedesktop/systemd1/unit/" + strings.ReplaceAll(serviceName, ".", "_2e")
-
-	props, err := s.conn.GetAllProperties(unitPath)
+	props, err := s.conn.GetUnitProperties(serviceName)
 	if err != nil {
 		return false, err
 	}
@@ -155,8 +236,10 @@ func (s *SystemdService) IsServiceEnabled(serviceName string) (bool, error) {
 
 // EnableService 启用服务开机自启
 func (s *SystemdService) EnableService(serviceName string) error {
-	if !strings.HasSuffix(serviceName, ".service") {
-		serviceName += ".service"
+	serviceName = normalizeUnitName(serviceName)
+	if s.useCmd {
+		_, err := s.systemctl("enable", "--now", serviceName)
+		return err
 	}
 
 	// 启用服务
@@ -176,8 +259,10 @@ func (s *SystemdService) EnableService(serviceName string) error {
 
 // DisableService 禁用服务开机自启
 func (s *SystemdService) DisableService(serviceName string) error {
-	if !strings.HasSuffix(serviceName, ".service") {
-		serviceName += ".service"
+	serviceName = normalizeUnitName(serviceName)
+	if s.useCmd {
+		_, err := s.systemctl("disable", "--now", serviceName)
+		return err
 	}
 
 	// 获取文件路径
@@ -201,9 +286,7 @@ func (s *SystemdService) DisableService(serviceName string) error {
 
 // GetServiceLogs 获取服务日志(使用 journalctl)
 func (s *SystemdService) GetServiceLogs(serviceName string, lines int) (string, error) {
-	if !strings.HasSuffix(serviceName, ".service") {
-		serviceName += ".service"
-	}
+	serviceName = normalizeUnitName(serviceName)
 
 	// 使用 journalctl 通过命令行获取日志
 	// 注意:这是简化实现,生产环境可以使用 systemd/journal 包

@@ -136,7 +136,7 @@ import api from '@/api'
 // FRP 版本相关
 const currentVersion = ref('v0.52.3')
 const installed = ref(true)
-const availableVersions = ref<string[]>([])
+const availableVersions = ref([])
 const selectedVersion = ref('')
 const loadingVersions = ref(false)
 const installing = ref(false)
@@ -156,19 +156,28 @@ const goVersion = ref('go1.22.2')
 const os = ref('Linux')
 
 onMounted(async () => {
-  await fetchVersions()
-  await fetchSystemInfo()
+  console.log('[Settings] onMounted 开始')
+  try {
+    await fetchVersions()
+    await fetchSystemInfo()
+    console.log('[Settings] 数据加载完成')
+  } catch (error) {
+    console.error('[Settings] 加载失败:', error)
+  }
 })
 
 async function fetchVersions() {
   try {
+    console.log('[Settings] 开始获取版本列表...')
     loadingVersions.value = true
     const data = await api.frp.getVersions()
-    availableVersions.value = data
-    if (data.length > 0 && !selectedVersion.value) {
-      selectedVersion.value = data[0]
+    console.log('[Settings] 版本列表:', data)
+    availableVersions.value = data.versions || []
+    if (availableVersions.value.length > 0 && !selectedVersion.value) {
+      selectedVersion.value = availableVersions.value[0]
     }
   } catch (error) {
+    console.error('[Settings] 获取版本列表失败:', error)
     ElMessage.error('获取版本列表失败')
   } finally {
     loadingVersions.value = false
@@ -186,7 +195,7 @@ async function handleInstall() {
       type: 'warning'
     })
     installing.value = true
-    await api.frp.install(selectedVersion.value)
+    await api.frp.install({ version: selectedVersion.value })
     ElMessage.success('安装成功')
     currentVersion.value = selectedVersion.value
     installed.value = true
@@ -212,10 +221,13 @@ async function handleSaveSettings() {
 
 async function fetchSystemInfo() {
   try {
+    console.log('[Settings] 开始获取系统信息...')
     const data = await api.version()
+    console.log('[Settings] 系统信息:', data)
     appVersion.value = data.version
-    buildTime.value = data.buildTime
+    buildTime.value = data.build_time
   } catch (error) {
+    console.error('[Settings] 获取系统信息失败:', error)
     ElMessage.error('获取系统信息失败')
   }
 }

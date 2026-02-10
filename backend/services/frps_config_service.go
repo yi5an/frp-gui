@@ -24,17 +24,32 @@ func NewFrpsConfigService() *FrpsConfigService {
 
 // FrpsConfig FRPS 配置结构
 type FrpsConfig struct {
-	Common      FrpsCommonConfig `toml:"common,omitempty"`
-	BindAddr    string           `toml:"bindAddr,omitempty"`    // 绑定地址
-	BindPort    int              `toml:"bindPort,omitempty"`    // 绑定端口
-	VhostHTTP   int              `toml:"vhostHTTPPort,omitempty"` // HTTP 虚拟主机端口
-	VhostHTTPS  int              `toml:"vhostHTTPSPort,omitempty"` // HTTPS 虚拟主机端口
-	DashboardAddr string         `toml:"dashboardAddr,omitempty"` // Dashboard 地址
-	DashboardUser string         `toml:"dashboardUser,omitempty"` // Dashboard 用户
-	DashboardPwd  string         `toml:"dashboardPwd,omitempty"`  // Dashboard 密码
-	Token        string          `toml:"auth.token"`           // 认证 Token
-	SubDomain    string          `toml:"subdomainHost,omitempty"` // 子域名
-	Proxies      []FrpsProxy     `toml:"proxies,omitempty"`     // 代理规则
+	Common        FrpsCommonConfig `toml:"common,omitempty"`
+	BindAddr      string           `toml:"bindAddr,omitempty"`               // 绑定地址
+	BindPort      int              `toml:"bindPort,omitempty"`               // 绑定端口
+	VhostHTTP     int              `toml:"vhostHTTPPort,omitempty"`          // HTTP 虚拟主机端口
+	VhostHTTPS    int              `toml:"vhostHTTPSPort,omitempty"`         // HTTPS 虚拟主机端口
+	WebServer     FrpsWebServer    `toml:"webServer,omitempty"`              // Web 管理界面（新版本替代 dashboard*）
+	DashboardAddr string           `toml:"dashboardAddr,omitempty" json:"-"` // 兼容旧字段：仅用于读取迁移
+	DashboardUser string           `toml:"dashboardUser,omitempty" json:"-"` // 兼容旧字段：仅用于读取迁移
+	DashboardPwd  string           `toml:"dashboardPwd,omitempty" json:"-"`  // 兼容旧字段：仅用于读取迁移
+	Auth          FrpsAuthConfig   `toml:"auth,omitempty"`                   // 认证
+	legacyToken   string           `toml:"auth.token"`                       // 兼容旧的错误格式(字面量 key)，仅用于读取迁移
+	SubDomain     string           `toml:"subdomainHost,omitempty"`          // 子域名
+	Proxies       []FrpsProxy      `toml:"proxies,omitempty"`                // 代理规则
+}
+
+// FrpsWebServer Web 管理界面配置（frps 新版配置）
+type FrpsWebServer struct {
+	Addr     string `toml:"addr,omitempty"`
+	Port     int    `toml:"port,omitempty"`
+	User     string `toml:"user,omitempty"`
+	Password string `toml:"password,omitempty"`
+}
+
+// FrpsAuthConfig 认证配置
+type FrpsAuthConfig struct {
+	Token string `toml:"token,omitempty"`
 }
 
 // FrpsCommonConfig 通用配置
@@ -45,15 +60,15 @@ type FrpsCommonConfig struct {
 
 // FrpsProxy FRPS 代理规则
 type FrpsProxy struct {
-	Name       string `toml:"name"`
-	Type       string `toml:"type"`
-	Subdomain  string `toml:"subdomain,omitempty"`
-	Domains    []string `toml:"domains,omitempty"`
-	Locations  []string `toml:"locations,omitempty"`
-	HTTPUser   string `toml:"httpUser,omitempty"`
-	HTTPPwd    string `toml:"httpPwd,omitempty"`
-	HostRewrite   string `toml:"hostHeaderRewrite,omitempty"`
-	Router     []string `toml:"router,omitempty"`
+	Name        string   `toml:"name"`
+	Type        string   `toml:"type"`
+	Subdomain   string   `toml:"subdomain,omitempty"`
+	Domains     []string `toml:"domains,omitempty"`
+	Locations   []string `toml:"locations,omitempty"`
+	HTTPUser    string   `toml:"httpUser,omitempty"`
+	HTTPPwd     string   `toml:"httpPwd,omitempty"`
+	HostRewrite string   `toml:"hostHeaderRewrite,omitempty"`
+	Router      []string `toml:"router,omitempty"`
 }
 
 // LoadConfig 加载 FRPS 配置
@@ -76,6 +91,30 @@ func (s *FrpsConfigService) LoadConfig() (*FrpsConfig, error) {
 		return nil, fmt.Errorf("failed to parse config: %w", err)
 	}
 
+	// 兼容旧格式："auth.token" = "xxx"（错误的字面量 key）。读取后迁移到 [auth].token。
+	if config.Auth.Token == "" && config.legacyToken != "" {
+		config.Auth.Token = config.legacyToken
+		config.legacyToken = ""
+	}
+
+	// 兼容旧 dashboard* 字段：迁移到 [webServer]
+	if config.WebServer.Addr == "" && config.DashboardAddr != "" {
+		config.WebServer.Addr = config.DashboardAddr
+		if config.WebServer.Port == 0 {
+			config.WebServer.Port = 7500
+		}
+		if config.WebServer.User == "" {
+			config.WebServer.User = config.DashboardUser
+		}
+		if config.WebServer.Password == "" {
+			config.WebServer.Password = config.DashboardPwd
+		}
+	}
+	// 清空旧字段，避免保存时再次写回 dashboard*（新 frps 会报 unknown field）
+	config.DashboardAddr = ""
+	config.DashboardUser = ""
+	config.DashboardPwd = ""
+
 	return config, nil
 }
 
@@ -85,6 +124,11 @@ func (s *FrpsConfigService) SaveConfig(config *FrpsConfig) error {
 	if err := s.ValidateConfig(config); err != nil {
 		return fmt.Errorf("config validation failed: %w", err)
 	}
+
+	// 防御：绝不写回旧 dashboard* 字段（新 frps 不兼容）
+	config.DashboardAddr = ""
+	config.DashboardUser = ""
+	config.DashboardPwd = ""
 
 	// 备份现有配置
 	s.backupConfig()
@@ -127,15 +171,18 @@ func (s *FrpsConfigService) backupConfig() error {
 // GetDefaultConfig 获取默认配置
 func (s *FrpsConfigService) GetDefaultConfig() *FrpsConfig {
 	return &FrpsConfig{
-		BindAddr:    "0.0.0.0",
-		BindPort:    7000,
-		VhostHTTP:   80,
-		VhostHTTPS:  443,
-		Token:       "",
-		DashboardAddr: "0.0.0.0",
-		DashboardUser: "admin",
-		DashboardPwd:  "admin",
-		Proxies:     []FrpsProxy{},
+		BindAddr:   "0.0.0.0",
+		BindPort:   7000,
+		VhostHTTP:  80,
+		VhostHTTPS: 443,
+		Auth:       FrpsAuthConfig{Token: ""},
+		WebServer: FrpsWebServer{
+			Addr:     "0.0.0.0",
+			Port:     7500,
+			User:     "admin",
+			Password: "admin",
+		},
+		Proxies: []FrpsProxy{},
 	}
 }
 
@@ -156,14 +203,12 @@ func (s *FrpsConfigService) ValidateConfig(config *FrpsConfig) error {
 		return fmt.Errorf("vhostHTTPSPort must be between 1 and 65535")
 	}
 
-	// 验证 Dashboard 配置
-	if config.DashboardAddr != "" {
-		// 验证 IP 地址格式
-		if config.DashboardAddr != "0.0.0.0" && config.DashboardAddr != "::" {
-			// 简单的 IP 格式验证
-			parts := strings.Split(config.DashboardAddr, ".")
+	// 验证 WebServer 配置（仅做最轻量的 Addr 校验，避免误伤）
+	if config.WebServer.Addr != "" {
+		if config.WebServer.Addr != "0.0.0.0" && config.WebServer.Addr != "::" {
+			parts := strings.Split(config.WebServer.Addr, ".")
 			if len(parts) != 4 {
-				return fmt.Errorf("invalid dashboardAddr format")
+				return fmt.Errorf("invalid webServer.addr format")
 			}
 		}
 	}

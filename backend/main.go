@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/yi5an/frp-gui/api"
 	"github.com/yi5an/frp-gui/db"
@@ -65,6 +66,13 @@ func main() {
 
 	// 启动服务器
 	addr := ":8080"
+	if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
+		if strings.HasPrefix(port, ":") {
+			addr = port
+		} else {
+			addr = ":" + port
+		}
+	}
 	log.Printf("Server listening on %s", addr)
 	if err := r.Run(addr); err != nil {
 		log.Fatalf("Failed to start server: %v", err)

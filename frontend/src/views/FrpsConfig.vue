@@ -1,6 +1,8 @@
 <template>
-  <div class="frps-config-page">
-    <el-card shadow="never">
+  <el-container class="frps-config-container">
+    <Layout>
+      <div class="frps-config-page">
+        <el-card shadow="never">
       <template #header>
         <div class="card-header">
           <el-icon :size="20"><Setting /></el-icon>
@@ -27,6 +29,10 @@
 
         <el-form-item label="Dashboard 地址">
           <el-input v-model="serverConfig.dashboardAddr" placeholder="0.0.0.0" />
+        </el-form-item>
+
+        <el-form-item label="Dashboard 端口">
+          <el-input-number v-model="serverConfig.dashboardPort" :min="1" :max="65535" />
         </el-form-item>
 
         <el-form-item label="Dashboard 用户">
@@ -153,7 +159,9 @@
         <el-button type="primary" @click="saveProxy">确定</el-button>
       </template>
     </el-dialog>
-  </div>
+      </div>
+    </Layout>
+  </el-container>
 </template>
 
 <script setup lang="ts">
@@ -166,35 +174,46 @@ import {
   Select,
   RefreshRight
 } from '@element-plus/icons-vue'
+import Layout from '@/components/Layout.vue'
 import api from '@/api'
 
-const serverConfig = ref<any>({})
+const serverConfig = ref({
+  bindAddr: '',
+  bindPort: 7000,
+  vhostHTTPPort: 0,
+  vhostHTTPSPort: 0,
+  dashboardAddr: '',
+  dashboardPort: 7500,
+  dashboardUser: '',
+  dashboardPwd: '',
+  subdomainHost: ''
+})
 const authToken = ref('')
-const proxies = ref<any[]>([])
+const proxies = ref([])
 const loading = ref(false)
 const saving = ref(false)
 const reloading = ref(false)
 const proxyDialogVisible = ref(false)
-const editingProxy = ref<any>(null)
+const editingProxy = ref(null)
 
 const proxyForm = ref({
   name: '',
   type: 'http',
   subdomain: '',
-  domains: [] as string[],
-  locations: [] as string[]
+  domains: [],
+  locations: []
 })
 
 const domainsText = computed({
   get: () => proxyForm.value.domains.join('\n'),
-  set: (val: string) => {
+  set: (val) => {
     proxyForm.value.domains = val.split('\n').filter(d => d.trim())
   }
 })
 
 const routerText = computed({
   get: () => proxyForm.value.locations.join('\n'),
-  set: (val: string) => {
+  set: (val) => {
     proxyForm.value.locations = val.split('\n').filter(l => l.trim())
   }
 })
@@ -202,10 +221,21 @@ const routerText = computed({
 const fetchConfig = async () => {
   loading.value = true
   try {
-    const response = await api.getFrpsConfig()
-    serverConfig.value = response.data
-    authToken.value = response.data.token || ''
-  } catch (error: any) {
+    const data = await api.frps.getConfig()
+    // 处理后端返回的 PascalCase 数据结构
+    serverConfig.value = {
+      bindAddr: data.BindAddr || data.bindAddr || '',
+      bindPort: data.BindPort || data.bindPort || 7000,
+      vhostHTTPPort: data.VhostHTTP || data.vhostHTTP || 0,
+      vhostHTTPSPort: data.VhostHTTPS || data.vhostHTTPS || 0,
+      dashboardAddr: data.WebServer?.Addr || data.dashboardAddr || '0.0.0.0',
+      dashboardPort: data.WebServer?.Port || data.dashboardPort || 7500,
+      dashboardUser: data.WebServer?.User || data.dashboardUser || 'admin',
+      dashboardPwd: data.WebServer?.Password || data.dashboardPwd || 'admin',
+      subdomainHost: data.SubDomain || data.subdomainHost || ''
+    }
+    authToken.value = data?.Auth?.Token || data?.auth?.token || ''
+  } catch (error) {
     ElMessage.error(error.response?.data?.error || '获取配置失败')
   } finally {
     loading.value = false
@@ -215,9 +245,9 @@ const fetchConfig = async () => {
 const fetchProxies = async () => {
   loading.value = true
   try {
-    const response = await api.getFrpsProxies()
-    proxies.value = response.data.proxies || []
-  } catch (error: any) {
+    const data = await api.frps.getProxies()
+    proxies.value = data.proxies || []
+  } catch (error) {
     ElMessage.error(error.response?.data?.error || '获取代理列表失败')
   } finally {
     loading.value = false
@@ -227,13 +257,26 @@ const fetchProxies = async () => {
 const saveServerConfig = async () => {
   saving.value = true
   try {
+    // 将 camelCase 转换为后端期望的 PascalCase 格式
     const config = {
-      ...serverConfig.value,
-      token: authToken.value
+      BindAddr: serverConfig.value.bindAddr,
+      BindPort: serverConfig.value.bindPort,
+      VhostHTTP: serverConfig.value.vhostHTTPPort,
+      VhostHTTPS: serverConfig.value.vhostHTTPSPort,
+      WebServer: {
+        Addr: serverConfig.value.dashboardAddr,
+        Port: serverConfig.value.dashboardPort,
+        User: serverConfig.value.dashboardUser,
+        Password: serverConfig.value.dashboardPwd
+      },
+      Auth: {
+        Token: authToken.value
+      },
+      SubDomain: serverConfig.value.subdomainHost
     }
-    await api.updateFrpsConfig(config)
+    await api.frps.updateConfig(config)
     ElMessage.success('配置保存成功')
-  } catch (error: any) {
+  } catch (error) {
     ElMessage.error(error.response?.data?.error || '保存配置失败')
   } finally {
     saving.value = false
@@ -243,9 +286,9 @@ const saveServerConfig = async () => {
 const reloadService = async () => {
   reloading.value = true
   try {
-    await api.reloadFrps()
+    await api.frps.reload()
     ElMessage.success('服务重载成功')
-  } catch (error: any) {
+  } catch (error) {
     ElMessage.error(error.response?.data?.error || '重载服务失败')
   } finally {
     reloading.value = false
@@ -264,7 +307,7 @@ const showAddProxyDialog = () => {
   proxyDialogVisible.value = true
 }
 
-const editProxy = (proxy: any) => {
+const editProxy = (proxy) => {
   editingProxy.value = proxy
   proxyForm.value = { ...proxy }
   proxyDialogVisible.value = true
@@ -273,38 +316,38 @@ const editProxy = (proxy: any) => {
 const saveProxy = async () => {
   try {
     if (editingProxy.value) {
-      await api.updateFrpsProxy(editingProxy.value.name, proxyForm.value)
+      await api.frps.updateProxy(editingProxy.value.name, proxyForm.value)
       ElMessage.success('代理规则更新成功')
     } else {
-      await api.addFrpsProxy(proxyForm.value)
+      await api.frps.addProxy(proxyForm.value)
       ElMessage.success('代理规则添加成功')
     }
     proxyDialogVisible.value = false
     await fetchProxies()
-  } catch (error: any) {
+  } catch (error) {
     ElMessage.error(error.response?.data?.error || '操作失败')
   }
 }
 
-const deleteProxy = async (name: string) => {
+const deleteProxy = async (name) => {
   try {
     await ElMessageBox.confirm('确定要删除此代理规则吗?', '提示', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await api.deleteFrpsProxy(name)
+    await api.frps.deleteProxy(name)
     ElMessage.success('代理规则删除成功')
     await fetchProxies()
-  } catch (error: any) {
+  } catch (error) {
     if (error !== 'cancel') {
       ElMessage.error(error.response?.data?.error || '删除失败')
     }
   }
 }
 
-const getProxyTypeColor = (type: string) => {
-  const colors: Record<string, string> = {
+const getProxyTypeColor = (type) => {
+  const colors = {
     tcp: 'success',
     udp: 'primary',
     http: 'warning',
@@ -320,6 +363,10 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.frps-config-container {
+  height: 100%;
+}
+
 .frps-config-page {
   padding: 0;
 }

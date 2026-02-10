@@ -1,6 +1,8 @@
 <template>
-  <div class="download-page">
-    <el-card shadow="never">
+  <el-container class="download-container">
+    <Layout>
+      <div class="download-page">
+        <el-card shadow="never">
       <template #header>
         <div class="card-header">
           <el-icon :size="20"><Download /></el-icon>
@@ -78,16 +80,19 @@
         </el-table>
       </div>
     </el-card>
-  </div>
+      </div>
+    </Layout>
+  </el-container>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Download, Files } from '@element-plus/icons-vue'
+import Layout from '@/components/Layout.vue'
 import api from '@/api'
 
-const versions = ref<string[]>([])
+const versions = ref([])
 const frpStatus = ref<any>({
   frpc: null,
   frps: null
@@ -98,9 +103,9 @@ const installing = ref(false)
 const fetchVersions = async () => {
   loading.value = true
   try {
-    const response = await api.getAvailableVersions()
-    versions.value = response.data.versions || []
-  } catch (error: any) {
+    const response = await api.frp.getVersions()
+    versions.value = response.versions || []
+  } catch (error) {
     ElMessage.error(error.response?.data?.error || '获取版本列表失败')
   } finally {
     loading.value = false
@@ -109,20 +114,20 @@ const fetchVersions = async () => {
 
 const fetchStatus = async () => {
   try {
-    const response = await api.getFRPStatus()
-    frpStatus.value = response.data
-  } catch (error: any) {
+    const response = await api.frp.getStatus()
+    frpStatus.value = response
+  } catch (error) {
     console.error('获取状态失败:', error)
   }
 }
 
-const installVersion = async (version: string, frpType: string) => {
+const installVersion = async (version, frpType) => {
   installing.value = true
   try {
-    await api.installFRP({ version, frp_type: frpType })
+    await api.frp.install({ version, frp_type: frpType })
     ElMessage.success(`${frpType.toUpperCase()} 安装成功`)
     await fetchStatus()
-  } catch (error: any) {
+  } catch (error) {
     ElMessage.error(error.response?.data?.error || `安装 ${frpType.toUpperCase()} 失败`)
   } finally {
     installing.value = false
@@ -136,6 +141,10 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.download-container {
+  height: 100%;
+}
+
 .download-page {
   padding: 0;
 }

@@ -121,10 +121,12 @@ import {
 } from '@element-plus/icons-vue'
 import Layout from '@/components/Layout.vue'
 import { useFrpStore } from '@/stores/frp'
+import { storeToRefs } from 'pinia'
 
 const frpStore = useFrpStore()
 
-const { serviceStatus, logs, loading, isServiceRunning } = frpStore
+// 使用 storeToRefs 保持响应性
+const { serviceStatus, logs, loading, isServiceRunning } = storeToRefs(frpStore)
 
 let logInterval: number | null = null
 
