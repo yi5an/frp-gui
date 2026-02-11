@@ -9,10 +9,11 @@ RUN npm install
 
 # 构建前端
 COPY frontend/ ./
-RUN npm run build
+# 在 Docker 构建中，覆盖输出目录为 /frontend/dist
+RUN npm run build -- --outDir=dist
 
 # 多阶段构建 - 后端
-FROM golang:1.21 AS backend-builder
+FROM golang:1.24 AS backend-builder
 
 WORKDIR /backend
 
@@ -20,12 +21,13 @@ WORKDIR /backend
 RUN apt-get update && apt-get install -y \
     gcc \
     musl-dev \
-    sqlite-dev \
+    libsqlite3-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # 下载 Go 依赖
 COPY backend/go.mod backend/go.sum ./
-RUN go mod download
+# 使用国内 Go proxy 加速下载
+RUN GOPROXY=https://goproxy.cn,direct go mod download
 
 # 复制源代码并构建
 COPY backend/ ./
@@ -56,17 +58,18 @@ RUN apt-get update && apt-get install -y \
 RUN rm -rf /var/run/* /run/* /tmp/*
 
 # 预装 FRP
-ARG FRP_VERSION=v0.53.2
+ARG FRP_VERSION=v0.67.0
+ARG FRP_FILE_VERSION=0.67.0
 ENV FRP_VERSION=${FRP_VERSION}
 
+# 复制并安装 FRP
+COPY docker/frp_${FRP_FILE_VERSION}_linux_amd64.tar.gz /tmp/frp.tar.gz
 RUN echo "Installing FRP ${FRP_VERSION}..." && \
-    curl -L -o /tmp/frp.tar.gz \
-    https://github.com/fatedev/frp/releases/download/${FRP_VERSION}/frp_${FRP_VERSION}_linux_amd64.tar.gz && \
     tar -xzf /tmp/frp.tar.gz -C /tmp && \
-    cp /tmp/frp_${FRP_VERSION}_linux_amd64/frpc /usr/local/bin/ && \
-    cp /tmp/frp_${FRP_VERSION}_linux_amd64/frps /usr/local/bin/ && \
+    cp /tmp/frp_${FRP_FILE_VERSION}_linux_amd64/frpc /usr/local/bin/ && \
+    cp /tmp/frp_${FRP_FILE_VERSION}_linux_amd64/frps /usr/local/bin/ && \
     chmod +x /usr/local/bin/frpc /usr/local/bin/frps && \
-    rm -rf /tmp/frp.tar.gz /tmp/frp_${FRP_VERSION}_linux_amd64
+    rm -rf /tmp/frp.tar.gz /tmp/frp_${FRP_FILE_VERSION}_linux_amd64
 
 # 复制 frp-gui 二进制文件
 COPY --from=backend-builder /backend/frp-gui /usr/local/bin/frp-gui
