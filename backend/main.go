@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"net/http"
+	"mime"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,18 +54,53 @@ func main() {
 		// 如果前端资源不存在,只运行 API 模式
 		log.Println("Frontend assets not found, running in API-only mode")
 	} else {
-		// 创建静态文件服务器
-		fileServer := http.FileServer(http.FS(distFS))
+		// 服务根目录的静态文件（logo.svg）
+		r.GET("/logo.svg", func(c *gin.Context) {
+			data, err := fs.ReadFile(distFS, "logo.svg")
+			if err != nil {
+				c.Writer.WriteHeader(404)
+				return
+			}
+			c.Writer.Header().Set("Content-Type", "image/svg+xml")
+			c.Writer.Header().Set("Content-Length", fmt.Sprintf("%d", len(data)))
+			c.Writer.Write(data)
+		})
 
-		// 静态资源服务
+		// 静态资源服务 - 使用自定义处理器正确处理 MIME 类型
 		r.GET("/assets/*filepath", func(c *gin.Context) {
-			fileServer.ServeHTTP(c.Writer, c.Request)
+			filePath := c.Param("filepath")
+			// 去掉前导斜杠并加上 assets 前缀
+			filePath = "assets/" + strings.TrimPrefix(filePath, "/")
+
+			data, err := fs.ReadFile(distFS, filePath)
+			if err != nil {
+				c.Writer.WriteHeader(404)
+				return
+			}
+
+			// 根据 MIME 类型设置 Content-Type
+			contentType := mime.TypeByExtension(filepath.Ext(filePath))
+			if contentType == "" {
+				contentType = "application/octet-stream"
+			}
+
+			c.Writer.Header().Set("Content-Type", contentType)
+			c.Writer.Header().Set("Content-Length", fmt.Sprintf("%d", len(data)))
+			c.Writer.WriteHeader(200)
+			c.Writer.Write(data)
 		})
 
 		// SPA 路由 - 所有其他路径返回 index.html
 		r.NoRoute(func(c *gin.Context) {
-			c.Request.URL.Path = "/"
-			fileServer.ServeHTTP(c.Writer, c.Request)
+			data, err := fs.ReadFile(distFS, "index.html")
+			if err != nil {
+				c.Writer.WriteHeader(404)
+				return
+			}
+			c.Writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+			c.Writer.Header().Set("Content-Length", fmt.Sprintf("%d", len(data)))
+			c.Writer.WriteHeader(200)
+			c.Writer.Write(data)
 		})
 		log.Println("Frontend assets loaded successfully")
 	}
