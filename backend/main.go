@@ -54,12 +54,18 @@ func main() {
 		// 如果前端资源不存在,只运行 API 模式
 		log.Println("Frontend assets not found, running in API-only mode")
 	} else {
+		// 创建静态文件服务器
+		fileServer := http.FileServer(http.FS(distFS))
+
 		// 静态资源服务
-		r.StaticFS("/assets", http.FS(distFS))
+		r.GET("/assets/*filepath", func(c *gin.Context) {
+			fileServer.ServeHTTP(c.Writer, c.Request)
+		})
 
 		// SPA 路由 - 所有其他路径返回 index.html
 		r.NoRoute(func(c *gin.Context) {
-			c.FileFromFS("index.html", http.FS(distFS))
+			c.Request.URL.Path = "/"
+			fileServer.ServeHTTP(c.Writer, c.Request)
 		})
 		log.Println("Frontend assets loaded successfully")
 	}
