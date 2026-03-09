@@ -337,28 +337,21 @@
                 <div class="next-actions">
                   <h4>后续操作</h4>
                   <el-card shadow="hover">
-                    <p>1. 启动服务</p>
+                    <p>1. 服务状态</p>
                     <code>
-                      sudo systemctl start frp-{{ installType }}
+                      {{ serviceStatusMessage }}
                     </code>
                   </el-card>
 
                   <el-card shadow="hover" style="margin-top: 10px;">
-                    <p>2. 设置开机自启</p>
-                    <code>
-                      sudo systemctl enable frp-{{ installType }}
-                    </code>
-                  </el-card>
-
-                  <el-card shadow="hover" style="margin-top: 10px;">
-                    <p>3. 查看服务状态</p>
+                    <p>2. 查看服务状态</p>
                     <code>
                       sudo systemctl status frp-{{ installType }}
                     </code>
                   </el-card>
 
                   <el-card shadow="hover" style="margin-top: 10px;">
-                    <p>4. 查看日志</p>
+                    <p>3. 查看日志</p>
                     <code>
                       sudo journalctl -u frp-{{ installType }} -f
                     </code>
@@ -366,10 +359,6 @@
                 </div>
 
                 <div class="final-actions">
-                  <el-button type="primary" size="large" @click="startService">
-                    <el-icon><VideoPlay /></el-icon>
-                    启动服务
-                  </el-button>
                   <el-button size="large" @click="goToService">
                     服务管理
                   </el-button>
@@ -397,11 +386,10 @@ import {
   Connection,
   Monitor,
   Download,
-  Select,
-  VideoPlay
+  Select
 } from '@element-plus/icons-vue'
 import Layout from '@/components/Layout.vue'
-import api from '@/api'
+import api, { type ServiceStatus } from '@/api'
 
 const router = useRouter()
 
@@ -416,6 +404,7 @@ const installComplete = ref(false)
 const currentStatus = ref('')
 const saving = ref(false)
 const configSaved = ref(false)
+const currentServiceStatus = ref<ServiceStatus | null>(null)
 
 const frpcConfig = ref({
   serverAddr: '',
@@ -439,6 +428,31 @@ const addExampleProxy = ref(true)
 const selectType = (type) => {
   installType.value = type
 }
+
+const serviceEnabled = computed(() =>
+  Boolean(currentServiceStatus.value?.enabled ?? currentServiceStatus.value?.Enabled)
+)
+
+const serviceActive = computed(() => {
+  const activeState = currentServiceStatus.value?.activeState ?? currentServiceStatus.value?.ActiveState
+  return activeState === 'active'
+})
+
+const serviceStatusMessage = computed(() => {
+  if (!installType.value) {
+    return ''
+  }
+
+  if (serviceEnabled.value && serviceActive.value) {
+    return `已自动设置开机自启并启动 frp-${installType.value}`
+  }
+
+  if (serviceEnabled.value) {
+    return `frp-${installType.value} 已设置开机自启，当前未运行`
+  }
+
+  return `frp-${installType.value} 已安装完成，请前往服务管理确认启动状态`
+})
 
 const fetchVersions = async () => {
   loadingVersions.value = true
@@ -466,6 +480,60 @@ const checkCurrentStatus = async () => {
   } catch (error) {
     console.error('获取状态失败', error)
   }
+}
+
+const loadCurrentServiceStatus = async () => {
+  if (!installType.value) {
+    currentServiceStatus.value = null
+    return null
+  }
+
+  try {
+    const status = await api.service.getStatus(`frp-${installType.value}`)
+    currentServiceStatus.value = status
+    return status
+  } catch (error) {
+    currentServiceStatus.value = null
+    return null
+  }
+}
+
+const hasCompletedConfig = async () => {
+  if (installType.value === 'frpc') {
+    const config = await api.config.get()
+    return Boolean(config?.serverAddr && config?.serverPort)
+  }
+
+  const config = await api.frps.getConfig()
+  const bindPort = config?.bindPort ?? config?.BindPort
+  const token = config?.auth?.token ?? config?.Auth?.Token ?? config?.token
+  return Boolean(bindPort && token)
+}
+
+const syncWizardState = async () => {
+  if (!installType.value) {
+    return false
+  }
+
+  await checkCurrentStatus()
+
+  if (!currentStatus.value) {
+    installComplete.value = false
+    configSaved.value = false
+    currentServiceStatus.value = null
+    return false
+  }
+
+  selectedVersion.value = currentStatus.value
+  installComplete.value = true
+
+  const [configured] = await Promise.all([
+    hasCompletedConfig(),
+    loadCurrentServiceStatus()
+  ])
+
+  configSaved.value = configured
+  return configured
 }
 
 const startInstall = async () => {
@@ -502,6 +570,8 @@ const saveConfig = async () => {
   saving.value = true
 
   try {
+    const serviceName = `frp-${installType.value}`
+
     if (installType.value === 'frpc') {
       // 保存 frpc 配置
       const config = {
@@ -548,21 +618,16 @@ const saveConfig = async () => {
       await api.frps.updateConfig(config)
     }
 
+    await api.service.enable(serviceName)
+    await api.service.start(serviceName)
+    await loadCurrentServiceStatus()
+
     configSaved.value = true
-    ElMessage.success('配置保存成功')
+    ElMessage.success('配置已保存，服务已设置自启动并启动')
   } catch (error) {
-    ElMessage.error(error.response?.data?.error || '配置保存失败')
+    ElMessage.error(error.response?.data?.error || '配置保存或服务启动失败')
   } finally {
     saving.value = false
-  }
-}
-
-const startService = async () => {
-  try {
-    await api.service.start(`frp-${installType.value}`)
-    ElMessage.success('服务启动成功')
-  } catch (error) {
-    ElMessage.error('服务启动失败')
   }
 }
 
@@ -570,12 +635,21 @@ const goToService = () => {
   router.push('/service')
 }
 
-const nextStep = () => {
+const nextStep = async () => {
   if (currentStep.value === 0) {
-    // 进入安装步骤时获取版本
-    fetchVersions()
-    checkCurrentStatus()
+    await Promise.all([
+      fetchVersions(),
+      syncWizardState()
+    ])
+
+    if (currentStatus.value) {
+      selectedVersion.value = currentStatus.value
+    }
+
+    currentStep.value = configSaved.value ? 3 : 1
+    return
   }
+
   if (currentStep.value < 3) {
     currentStep.value++
   }
@@ -593,7 +667,9 @@ const resetWizard = () => {
   selectedVersion.value = ''
   installStep.value = 0
   installComplete.value = false
+  currentStatus.value = ''
   configSaved.value = false
+  currentServiceStatus.value = null
   frpcConfig.value = {
     serverAddr: '',
     serverPort: 7000,

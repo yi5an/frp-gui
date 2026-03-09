@@ -69,7 +69,7 @@ export const useFrpStore = defineStore('frp', () => {
     try {
       loading.value = true
       const data = await api.config.getProxies()
-      proxies.value = data.proxies
+      proxies.value = Array.isArray(data.proxies) ? data.proxies : []
     } catch (error) {
       console.error('Failed to fetch proxies:', error)
       throw error
